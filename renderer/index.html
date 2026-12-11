@@ -309,7 +309,7 @@ function goldTxt(c){
   let t;
   if(c<100) t=c+'c';
   else { const v=c/10000; t=(v>=100? Math.round(v).toLocaleString() : v>=10? v.toFixed(1) : v.toFixed(2))+'g'; }
-  return {neg, t, cls: c>=10000 ? 'g' : c>=100 ? 's' : 'c'};
+  return {neg, t, cls: c>=9950 ? 'g' : c>=100 ? 's' : 'c'};   // 9950c shows as 1.00g, so it's gold too
 }
 function money(c){
   const g=goldTxt(c); if(!g) return '<span style="color:var(--faint)">–</span>';
