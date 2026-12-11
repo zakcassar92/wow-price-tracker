@@ -1,0 +1,48 @@
+# Items that get hourly price history and appear on the Watch list.
+# One item per line: the item ID first, anything after # is just a note.
+# Find an item's ID in the dashboard's Market tab (it has a "copy line" button).
+
+# Watch list
+249409  # Cerulean Dye
+18335   # Pristine Black Diamond
+11754   # Black Diamond
+13443   # Superior Mana Potion
+13457   # Greater Fire Protection Potion
+
+# Protection and raid potions
+13458   # Greater Nature Protection Potion
+13459   # Greater Shadow Protection Potion
+13456   # Greater Frost Protection Potion
+13461   # Greater Arcane Protection Potion
+6049    # Fire Protection Potion
+3387    # Limited Invulnerability Potion
+13446   # Major Healing Potion
+13444   # Major Mana Potion
+
+# Elixirs and flasks
+9179    # Elixir of Greater Intellect
+13445   # Elixir of Greater Defense
+13452   # Elixir of the Mongoose
+13453   # Elixir of Brute Force
+13454   # Greater Arcane Elixir
+13510   # Flask of the Titans
+13511   # Flask of Distilled Wisdom
+13512   # Flask of Supreme Power
+13513   # Flask of Chromatic Resistance
+
+# Alchemy mats
+7068    # Elemental Fire
+13463   # Dreamfoil
+7075    # Core of Earth
+
+# Enchanting mats
+12808   # Essence of Undeath
+11175   # Greater Nether Essence
+16204   # Illusion Dust
+20725   # Nexus Crystal
+16203   # Greater Eternal Essence
+16202   # Lesser Eternal Essence
+14344   # Large Brilliant Shard
+14343   # Small Brilliant Shard
+11178   # Large Radiant Shard
+11176   # Dream Dust

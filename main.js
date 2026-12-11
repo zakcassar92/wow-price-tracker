@@ -1,0 +1,147 @@
+// WoW Price Tracker - desktop app (window, tray, background schedule)
+'use strict';
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, powerMonitor, Notification } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { execFile } = require('child_process');
+const { Collector } = require('./collector');
+const { Updater } = require('./updater');
+
+const APP_NAME = 'WoW Price Tracker';
+app.setName(APP_NAME);
+app.setAppUserModelId('com.wowpricetracker.app');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+let win = null, tray = null, collector = null, timer = null, quitting = false, updater = null;
+const justUpdated = process.argv.includes('--updated');
+const startHidden = process.argv.includes('--hidden') || justUpdated;
+const asset = f => path.join(__dirname, 'assets', f);
+
+function send(ch, payload) { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); }
+
+function createWindow(show) {
+  win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 900, minHeight: 600, show: false, title: APP_NAME,
+    backgroundColor: '#121419', icon: asset('icon.png'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  win.removeMenu();
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => { if (show) win.show(); });
+  // links (Umbral item pages) open in the normal browser
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+  // closing the window keeps the tracker running in the tray
+  win.on('close', e => {
+    if (!quitting) {
+      e.preventDefault(); win.hide();
+      if (!fs.existsSync(path.join(collector.base, 'tray_hint_shown'))) {
+        fs.writeFileSync(path.join(collector.base, 'tray_hint_shown'), '1');
+        if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'Still collecting prices in the background. Right-click the tray icon to quit.', icon: asset('icon.png') }).show();
+      }
+    }
+  });
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) createWindow(true);
+  else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+}
+
+function buildTray() {
+  tray = new Tray(nativeImage.createFromPath(asset('tray.png')));
+  tray.setToolTip(APP_NAME);
+  const menu = Menu.buildFromTemplate([
+    { label: 'Open ' + APP_NAME, click: showWindow },
+    { label: 'Update prices now', click: () => runNow('tray') },
+    { label: 'Check for app updates', click: () => updater.check('tray') },
+    { type: 'separator' },
+    { label: 'Quit (stops price collection)', click: () => { quitting = true; app.quit(); } }
+  ]);
+  tray.setContextMenu(menu);
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+}
+
+// ---------- schedule: every hour at :40 (Umbral reads Blizzard's hourly data at about :30) ----------
+function lastRun() { try { return Number(fs.readFileSync(path.join(collector.data, 'last_run.txt'), 'utf8')) || 0; } catch (e) { return 0; } }
+async function runNow(reason) {
+  send('status', { running: true, reason });
+  tray && tray.setToolTip(APP_NAME + ' - updating prices...');
+  let result;
+  try { result = await collector.run(reason); } catch (e) { result = { ok: false, errors: [e.message] }; }
+  tray && tray.setToolTip(APP_NAME + ' - last update ' + new Date().toLocaleTimeString());
+  send('status', { running: false, result });
+  send('updated', result);
+  return result;
+}
+function scheduleNext() {
+  clearTimeout(timer);
+  const d = new Date();
+  const next = new Date(d); next.setMinutes(40, 0, 0);
+  if (next <= d) next.setHours(next.getHours() + 1);
+  timer = setTimeout(async () => { await runNow('hourly'); scheduleNext(); }, next - d);
+}
+function catchUp() { if (Date.now() / 1000 - lastRun() > 50 * 60) runNow('catch-up'); }
+
+// ---------- the old PowerShell version ----------
+function removeOldVersion() {
+  execFile('schtasks.exe', ['/Delete', '/TN', 'WoW Price Tracker', '/F'], { windowsHide: true }, err => {
+    if (!err) collector.log('removed the old version\'s scheduled task');
+  });
+  execFile('reg.exe', ['delete', 'HKCU\\Software\\Classes\\wowpt-update', '/f'], { windowsHide: true }, () => { });
+}
+
+// ---------- window <-> background ----------
+function setupIpc() {
+  ipcMain.handle('get-data', () => {
+    const d = collector.buildData();
+    d.app = { version: app.getVersion(), startup: app.getLoginItemSettings().openAtLogin, running: !!collector.running, base: collector.base };
+    return d;
+  });
+  ipcMain.handle('update-now', () => runNow('button'));
+  ipcMain.handle('save-alerts', (e, text) => { collector.write(collector.file('alerts.txt'), String(text)); collector.log('alerts saved from the app'); return true; });
+  ipcMain.handle('save-tracked', async (e, list) => { collector.saveTracked(list); collector.log(`tracked items saved (${list.length})`); return true; });
+  ipcMain.handle('save-settings', (e, obj) => { collector.saveSettings(obj); collector.log('settings saved'); return true; });
+  ipcMain.handle('pick-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose your WoW SavedVariables folder', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = r.filePaths[0];
+    return { path: p, hasTsm: fs.existsSync(path.join(p, 'TradeSkillMaster.lua')), hasAuctionator: fs.existsSync(path.join(p, 'Auctionator.lua')) };
+  });
+  ipcMain.handle('houses', async (e, region) => collector.getJson('https://umbralmarket.com/api/forever/v1/houses?region=' + encodeURIComponent(region)));
+  ipcMain.handle('test-alert', async () => { try { await collector.testAlert(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } });
+  ipcMain.handle('set-startup', (e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; });
+  ipcMain.handle('open-folder', () => shell.openPath(collector.base));
+  ipcMain.handle('check-updates', () => updater.check('button'));
+  ipcMain.handle('update-state', () => updater.state);
+}
+
+app.on('second-instance', showWindow);
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', e => { /* stay in the tray */ });
+
+app.whenReady().then(() => {
+  collector = new Collector({ baseDir: app.getPath('userData'), defaultsDir: path.join(__dirname, 'defaults'), version: app.getVersion() });
+  const imported = collector.importOld();
+  if (imported) removeOldVersion();
+  // first launch: start with Windows (can be turned off in Settings)
+  const firstFlag = path.join(collector.base, 'first_run_done');
+  if (!fs.existsSync(firstFlag)) { app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); fs.writeFileSync(firstFlag, '1'); }
+  setupIpc();
+  buildTray();
+  createWindow(!startHidden);
+  updater = new Updater({
+    currentVersion: app.getVersion(), log: m => collector.log(m),
+    onState: s => send('update-state', s),
+    beforeInstall: async () => { if (collector.running) await collector.running; quitting = true; }
+  });
+  setTimeout(() => updater.check('startup'), 60 * 1000);
+  setInterval(() => updater.check('every 15 min'), 15 * 60 * 1000);
+  if (justUpdated && Notification.isSupported()) new Notification({ title: APP_NAME, body: 'Updated to version ' + app.getVersion() + '.', icon: asset('icon.png') }).show();
+  if (justUpdated) collector.log('app updated to version ' + app.getVersion());
+  catchUp();
+  scheduleNext();
+  powerMonitor.on('resume', () => { setTimeout(() => { catchUp(); scheduleNext(); }, 20000); });
+});

@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WoW Price Tracker</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<style>
+:root{
+  --bg:#121419; --panel:#1b1e25; --panel2:#222630; --line:#2e333f; --text:#e4e6eb; --dim:#9aa1ad; --faint:#6b7280;
+  --gold:#e5c07b; --silver:#c8ccd4; --copper:#d19a66; --green:#6cc070; --red:#e06c75; --blue:#61afef; --purple:#c678dd;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
+header{position:sticky;top:0;z-index:5;background:#0f1115ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.bar{max-width:1280px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:17px;letter-spacing:.2px}
+.brand small{color:var(--dim);font-weight:400;margin-left:8px;font-size:13px}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{background:none;border:0;color:var(--dim);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}
+nav button:hover{color:var(--text);background:var(--panel)}
+nav button.on{color:var(--text);background:var(--panel2)}
+.upd{background:#2f8f46;color:#fff;border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:620;cursor:pointer;box-shadow:0 0 0 1px #3fae5a inset}
+.upd:hover{background:#36a351}
+.upd:disabled{background:#2a3b2f;color:#9fc7a8;cursor:default}
+.status{font-size:12.5px;color:var(--dim);width:100%;display:flex;gap:14px;flex-wrap:wrap}
+.status .warn{color:var(--red)}
+main{max-width:1280px;margin:0 auto;padding:18px}
+section.tab{display:none} section.tab.on{display:block}
+h2{font-size:16px;margin:22px 0 10px;font-weight:620}
+h2:first-child{margin-top:4px}
+.note{color:var(--dim);font-size:13px;margin:4px 0 12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:560;color:var(--dim);font-size:12.5px;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+th.num,td.num{text-align:right}
+td{padding:6px 8px;border-bottom:1px solid #252a34;white-space:nowrap}
+tr.grp td{color:var(--gold);font-weight:600;padding-top:14px;border-bottom:1px solid var(--line);cursor:default;background:none}
+tbody tr.row{cursor:pointer} tbody tr.row:hover td{background:#232834}
+.q0{color:#9d9d9d}.q1{color:#e8e8e8}.q2{color:#3fd34b}.q3{color:#4a9eff}.q4{color:#b46cf0}.q5{color:#ff8a1c}
+.ext{color:var(--faint);font-size:11px;margin-left:5px}
+.g{color:var(--gold)}.s{color:var(--silver)}.c{color:var(--copper)}
+.up{color:var(--red)} .down{color:var(--green)}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.pill.buy{background:#1f3a24;color:var(--green)} .pill.sell{background:#3d3420;color:var(--gold)} .pill.thin{background:#262a33;color:var(--faint)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.card{background:var(--panel2);border-radius:9px;padding:10px 12px}
+.card .k{color:var(--dim);font-size:12px}
+.card .v{font-size:17px;font-weight:600;margin-top:2px}
+.card .sub{color:var(--faint);font-size:12px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+select,input[type=search],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
+input[type=search]{min-width:320px}
+.seg{display:inline-flex;background:var(--panel2);border-radius:8px;padding:2px}
+.seg button{background:none;border:0;color:var(--dim);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}
+.seg button.on{background:#323846;color:var(--text)}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:6px 11px;cursor:pointer;font:inherit;font-size:13px}
+.btn:hover{border-color:#465063}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%}
+.tip{position:absolute;pointer-events:none;background:#0d0f13f2;border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:12.5px;white-space:nowrap;display:none;z-index:3}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--dim);font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.heat{display:grid;grid-template-columns:38px repeat(24,1fr);gap:2px;font-size:11px}
+.heat div{height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;color:#0009}
+.heat .lab{color:var(--dim);background:none;justify-content:flex-start}
+.heat .hl{color:var(--faint);background:none}
+.bars{display:flex;align-items:flex-end;gap:3px;height:110px;padding-top:6px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:10.5px;color:var(--faint)}
+.bars span{display:block;width:100%;border-radius:3px 3px 0 0}
+.empty{padding:40px;text-align:center;color:var(--dim)}
+.results{max-height:420px;overflow:auto}
+footer{max-width:1280px;margin:10px auto 40px;padding:0 18px;color:var(--faint);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px}
+.help p,.help li{color:#cfd3da;max-width:860px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2b3a2e;color:#d8f5dc;padding:9px 16px;border-radius:8px;display:none;z-index:10}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">WoW Price Tracker <small id="houseLabel"></small></div>
+    <button class="upd" id="updBtn" title="Fetch the latest prices now">&#x27F3; Update now</button>
+    <nav id="nav">
+      <button data-tab="watch" class="on">Watch list</button>
+      <button data-tab="item">Item</button>
+      <button data-tab="trades">Trades</button>
+      <button data-tab="market">Market</button>
+      <button data-tab="alerts">Alerts</button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="help">Help</button>
+    </nav>
+    <div class="status" id="status"></div>
+  </div>
+</header>
+
+<main>
+  <section class="tab on" id="tab-watch">
+    <h2>Watch list</h2>
+    <div class="note">Prices from the last 7 days of hourly data. <b>Buy under</b> = the cheapest 20% of hours, <b>post at</b> = the dearest 25% of hours. Margin is after the 5% auction house cut. Click an item for its chart.</div>
+    <div class="panel"><table id="watchTable"></table></div>
+
+    <h2>Best shopping times</h2>
+    <div class="note">How far below or above its usual price each tracked item sits, averaged across all of them. Green = cheaper. Times are your local time. Gets more reliable as weeks of data build up.</div>
+    <div class="grid2">
+      <div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="shopHour"></div></div>
+      <div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="shopDay"></div></div>
+    </div>
+    <div class="panel" style="margin-top:14px"><div class="note" style="margin-top:0">Day × hour (number in a cell = how many tracked items are at least 3% below their usual price then)</div><div class="heat" id="shopHeat"></div></div>
+  </section>
+
+  <section class="tab" id="tab-item">
+    <div class="toolbar">
+      <select id="itemSelect"></select>
+      <span class="seg" id="rangeSeg"></span>
+      <span id="itemLinks"></span>
+    </div>
+    <div id="itemBody"></div>
+  </section>
+
+  <section class="tab" id="tab-trades">
+    <h2>Your trades</h2>
+    <div class="note" id="tradesNote"></div>
+    <div class="panel"><table id="tradeSummary"></table></div>
+    <h2>Trade log</h2>
+    <div class="panel"><table id="tradeLog"></table></div>
+  </section>
+
+  <section class="tab" id="tab-market">
+    <h2>Find any item</h2>
+    <div class="toolbar"><input type="search" id="search" placeholder="Search item name or ID (e.g. black lotus, 13463)"></div>
+    <div class="panel results"><table id="searchResults"></table></div>
+    <h2>Deals right now</h2>
+    <div class="note">Items that sell well (at least 20 a day, sale rate 30%+) whose cheapest listing is at least 20% under their 14-day typical price. Check the chart before buying: a falling item may keep falling.</div>
+    <div class="panel results"><table id="deals"></table></div>
+    <h2>Biggest moves in 24 hours</h2>
+    <div class="grid2">
+      <div class="panel results"><div class="note" style="margin-top:0">Falling (market value)</div><table id="fallers"></table></div>
+      <div class="panel results"><div class="note" style="margin-top:0">Rising (market value)</div><table id="risers"></table></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-alerts">
+    <h2>Price targets</h2>
+    <div class="note" id="alSource"></div>
+    <div class="panel"><table id="alTargets"></table>
+      <div class="toolbar" style="margin:12px 0 0">
+        <input type="text" id="alItem" list="alItemList" placeholder="Item name or ID" style="min-width:280px">
+        <datalist id="alItemList"></datalist>
+        <select id="alDir"><option value="below">below</option><option value="above">above</option></select>
+        <input type="text" id="alPrice" placeholder="e.g. 50s or 1g20s" style="width:140px">
+        <input type="text" id="alNote" placeholder="note (optional)" style="width:200px">
+        <button class="btn" id="alAdd">Add target</button>
+      </div>
+    </div>
+
+    <h2>Holdings alerts</h2>
+    <div class="note">From your TSM buys: an alert when the cheapest listing reaches break-even, and another at +20% (after the 5% cut).</div>
+    <div class="panel">
+      <label><input type="checkbox" id="alHold"> Alert me about my holdings</label>
+      <table id="alHoldTable" style="margin-top:10px"></table>
+    </div>
+
+    <h2>Deal alerts</h2>
+    <div class="panel">
+      <label><input type="checkbox" id="alDeals"> Alert me about big deals on any item</label>
+      <div class="toolbar" style="margin-top:10px">
+        <span>At least</span><input type="text" id="alDisc" style="width:60px"><span>% under the 14-day typical price,</span>
+        <input type="text" id="alSpd" style="width:70px"><span>+ sold a day,</span>
+        <input type="text" id="alSr" style="width:60px"><span>%+ sale rate, price at least</span>
+        <input type="text" id="alMinP" style="width:80px">
+      </div>
+      <div class="note" id="alDealPreview" style="margin-bottom:0"></div>
+    </div>
+
+    <h2>Delivery</h2>
+    <div class="panel">
+      <div class="toolbar">
+        <span>ntfy topic</span><input type="text" id="alTopic" style="width:240px">
+        <span>Quiet hours (no sound)</span><input type="text" id="alQuiet" placeholder="e.g. 23-7" style="width:90px">
+      </div>
+      <div class="note" style="margin-bottom:0">In the ntfy app on your phone, subscribe to this exact topic. Keep it private.</div>
+    </div>
+
+    <div class="toolbar" style="margin-top:16px">
+      <button class="btn" id="alSave" style="background:#2b4a32;border-color:#3d6b47;padding:8px 16px">Save alerts</button>
+      <span id="alSaveMsg" class="note" style="margin:0"></span>
+    </div>
+    <div class="note">Alerts are checked at every hourly update (about :40 past), even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</div>
+
+    <h2>Recent alerts</h2>
+    <div class="panel"><table id="alLog"></table></div>
+  </section>
+
+  <section class="tab" id="tab-settings">
+    <h2>Auction house</h2>
+    <div class="panel">
+      <div class="toolbar" style="margin:0">
+        <select id="stRegion"><option value="us">US</option><option value="eu">EU</option></select>
+        <select id="stSet"></select>
+        <select id="stFaction"><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater (neutral)</option></select>
+        <button class="btn" id="stHouseSave">Save house</button>
+        <span class="note" id="stHouseMsg" style="margin:0"></span>
+      </div>
+      <div class="note" style="margin-bottom:0">Your saved price history is for the current house. Switching houses mixes the new house's prices into the same history.</div>
+    </div>
+
+    <h2>Your WoW folder (for TSM trades)</h2>
+    <div class="panel">
+      <div id="stSvNow"></div>
+      <div class="toolbar" style="margin:10px 0 0">
+        <button class="btn" id="stSvPick">Choose folder…</button>
+        <button class="btn" id="stSvAuto">Find automatically</button>
+      </div>
+      <div class="note" style="margin-bottom:0">The SavedVariables folder, e.g. C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account\GIMSUP\SavedVariables. WoW writes TSM's file on /reload, logout or exit.</div>
+    </div>
+
+    <h2>Tracked items (hourly history)</h2>
+    <div class="panel">
+      <table id="stTracked"></table>
+      <div class="toolbar" style="margin:12px 0 0">
+        <input type="text" id="stAddItem" list="alItemList" placeholder="Item name or ID" style="min-width:300px">
+        <button class="btn" id="stAddBtn">Track this item</button>
+      </div>
+      <div class="note" style="margin-bottom:0">New items get their last 7 days of hourly prices straight away. You can also use "Track hourly" on any item page.</div>
+    </div>
+
+    <h2>App</h2>
+    <div class="panel">
+      <label><input type="checkbox" id="stStartup"> Start with Windows (in the tray, collecting every hour)</label>
+      <div class="toolbar" style="margin:12px 0 0">
+        <span>Daily history shown</span>
+        <select id="stDays"><option>21</option><option>35</option><option>60</option><option>90</option></select>
+        <span>days</span>
+        <button class="btn" id="stTest">Send a test alert to my phone</button>
+        <button class="btn" id="stFolder">Open data folder</button>
+      </div>
+      <div class="toolbar" style="margin:10px 0 0"><button class="btn" id="stUpd">Check for app updates</button><span class="note" id="stUpdMsg" style="margin:0"></span></div>
+      <div class="note" id="stAbout" style="margin-bottom:0"></div>
+    </div>
+
+    <h2>Activity log</h2>
+    <div class="panel"><pre id="stLog" style="margin:0;white-space:pre-wrap;font-size:12px;color:var(--dim);max-height:340px;overflow:auto"></pre></div>
+  </section>
+
+  <section class="tab help" id="tab-help">
+    <h2>How it works</h2>
+    <p>WoW Price Tracker runs in the background (look for its icon in the tray, near the clock). Every hour at about :40 past it downloads the latest auction house scan for your house from Umbral Market, which reads Blizzard's hourly auction data. It saves your tracked items' prices, saves every item's daily prices once a day, reads your TradeSkillMaster trades, and sends any phone alerts. It uses no Claude usage.</p>
+    <p>Closing this window keeps it running in the tray. To stop it completely, right-click the tray icon and choose Quit. If the PC was off or asleep, the next update fills in the missing hours (up to 7 days back).</p>
+    <h2>Tabs</h2>
+    <ul>
+      <li><b>Watch list</b>: your tracked items with buy-under and post-at prices from the last 7 days, plus the best shopping times.</li>
+      <li><b>Item</b>: price chart with your buys, sales and Auctionator scans marked. "Track hourly" adds an item to the watch list; "Add alert" sets a phone alert.</li>
+      <li><b>Trades</b>: profit per item from your TSM log (sales appear after you open the mail; nothing from before TSM accounting was turned on).</li>
+      <li><b>Market</b>: search any item, today's deals and the biggest 24-hour moves.</li>
+      <li><b>Alerts</b>: phone alerts through the free ntfy app: your price targets, holdings reaching break-even or +20%, and big deals.</li>
+      <li><b>Settings</b>: auction house, WoW folder, tracked items, start with Windows, test alert, app updates, activity log.</li>
+    </ul>
+    <h2>Updates</h2>
+    <ul>
+      <li>The app checks for a new version every 15 minutes and when it starts, then installs it by itself and restarts in the tray. Settings → "Check for app updates" checks straight away.</li>
+    </ul>
+    <h2>Columns</h2>
+    <ul>
+      <li><b>Now</b>: cheapest listing in the latest scan. <b>Market</b>: average of the cheapest 15% of units.</li>
+      <li><b>Sold/day</b> and <b>sale rate</b>: TradeSkillMaster's region estimates via Umbral. A low sale rate means slow flips.</li>
+    </ul>
+    <h2>Problems</h2>
+    <ul>
+      <li>"Updated … ago" in red: check Settings → Activity log for errors, then click Update now.</li>
+      <li>No trades: set your WoW folder in Settings.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <span>Price data: <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener">Data by Umbral Market</a>. Trades: your TradeSkillMaster log.</span>
+  <span id="footGen"></span>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+window.onerror = function(msg, src, line){ const s=document.getElementById('status'); if(s) s.innerHTML += ' <span class="warn">Page error: '+msg+' (line '+line+')</span>'; };
+</script>
+<script>
+window.startDashboard=function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DAY = 86400, HOUR = 3600;
+const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const T = window.TRACKER;
+
+if(!T.catalog){
+  document.querySelector('main').innerHTML = '<div class="empty"><h2>Collecting your first prices…</h2><p>This takes about a minute. The page refreshes by itself when it\'s done.</p></div>';
+  window.api.onUpdated(()=>location.reload());
+  return;
+}
+
+// ---------- formatting ----------
+function money(c, short){
+  if(c==null || !isFinite(c)) return '<span style="color:var(--faint)">–</span>';
+  c = Math.round(c); const neg = c<0; c = Math.abs(c);
+  const G = Math.floor(c/10000), S = Math.floor((c%10000)/100), C = c%100;
+  let h;
+  if(G>0) h = `<span class="g">${G.toLocaleString()}g</span> <span class="s">${String(S).padStart(2,'0')}s</span>` + (!short && G<10 ? ` <span class="c">${String(C).padStart(2,'0')}c</span>` : '');
+  else if(S>0) h = `<span class="s">${S}s</span> <span class="c">${String(C).padStart(2,'0')}c</span>`;
+  else h = `<span class="c">${C}c</span>`;
+  return (neg?'−':'') + h;
+}
+function moneyTxt(c){
+  if(c==null||!isFinite(c)) return '–';
+  c=Math.round(c); const neg=c<0; c=Math.abs(c);
+  const G=Math.floor(c/10000), S=Math.floor((c%10000)/100), C=c%100;
+  return (neg?'-':'') + (G? `${G}g ${String(S).padStart(2,'0')}s`+(G<10?` ${String(C).padStart(2,'0')}c`:'') : S? `${S}s ${String(C).padStart(2,'0')}c` : `${C}c`);
+}
+function pct(x, digits){ if(x==null||!isFinite(x)) return '–'; const v=(x*100).toFixed(digits==null?0:digits); return (x>0?'+':'')+v+'%'; }
+function num(x){ if(x==null||!isFinite(x)) return '–'; return Math.round(x).toLocaleString(); }
+function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+function fmtDay(ts){ return new Date(ts*1000).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}); }
+function hourLabel(h){ return h===0?'12a':h<12?h+'a':h===12?'12p':(h-12)+'p'; }
+function ago(ts){ const m=(Date.now()/1000-ts)/60; if(m<1) return 'just now'; if(m<60) return Math.round(m)+' min ago'; if(m<48*60) return (m/60).toFixed(m<600?1:0)+' h ago'; return Math.round(m/1440)+' days ago'; }
+
+// ---------- csv ----------
+function parseCSV(text){
+  const out=[]; if(!text) return out;
+  const lines=text.split(/\r?\n/);
+  for(const line of lines){
+    if(!line) continue;
+    if(line.indexOf('"')<0){ out.push(line.split(',')); continue; }
+    const row=[]; let cur='', q=false;
+    for(let i=0;i<line.length;i++){
+      const ch=line[i];
+      if(q){ if(ch=='"'){ if(line[i+1]=='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+      else if(ch=='"') q=true; else if(ch==','){ row.push(cur); cur=''; } else cur+=ch;
+    }
+    row.push(cur); out.push(row);
+  }
+  return out;
+}
+const nz = v => (v===''||v==null) ? null : Number(v);
+function quantile(arr, q){
+  const a = arr.filter(v=>v!=null && isFinite(v)).sort((x,y)=>x-y);
+  if(!a.length) return null;
+  const pos=(a.length-1)*q, lo=Math.floor(pos), hi=Math.ceil(pos);
+  return a[lo] + (a[hi]-a[lo])*(pos-lo);
+}
+function luaUnescape(s){
+  return s.replace(/\\(\d{1,3}|n|r|t|\\|"|'|\n)/g, (m,g)=>{
+    if(g==='n'||g==='\n') return '\n'; if(g==='r') return '\r'; if(g==='t') return '\t';
+    if(/^\d+$/.test(g)) return String.fromCharCode(parseInt(g,10)); return g;
+  });
+}
+
+// ---------- data model ----------
+const CAT = new Map();
+{
+  const rows=parseCSV(T.catalog); const h=rows.shift()||[];
+  const ix={}; h.forEach((k,i)=>ix[k]=i);
+  for(const r of rows){
+    const id=Number(r[ix.id]); if(!id) continue;
+    CAT.set(id,{id,name:r[ix.name],q:nz(r[ix.q]),cls:nz(r[ix.cls]),sub:nz(r[ix.sub]),minp:nz(r[ix.minp]),mkt:nz(r[ix.mkt]),med:nz(r[ix.med]),qty:nz(r[ix.qty]),n:nz(r[ix.n]),chg24:nz(r[ix.chg24]),spd:nz(r[ix.sold_per_day]),sr:nz(r[ix.sale_rate]),avg:nz(r[ix.avg_sale])});
+  }
+}
+const TR = new Map();
+for(const id of T.trackedIds){
+  const txt=T.tracked[id]; const s={t:[],minp:[],mkt:[],med:[],qty:[]};
+  if(txt){ const rows=parseCSV(txt); rows.shift();
+    for(const r of rows){ const t=Number(r[0]); if(!t) continue; s.t.push(t); s.minp.push(nz(r[1])); s.mkt.push(nz(r[2])); s.med.push(nz(r[3])); s.qty.push(nz(r[4])); } }
+  TR.set(id,s);
+}
+const DAYS = Object.keys(T.daily||{}).sort();
+const DAILY = new Map();
+for(const d of DAYS){
+  const ts = Date.UTC(+d.slice(0,4), +d.slice(5,7)-1, +d.slice(8,10))/1000;
+  const rows=parseCSV(T.daily[d]); rows.shift();
+  for(const r of rows){
+    const id=Number(r[0]); let s=DAILY.get(id);
+    if(!s){ s={t:[],minp:[],mkt:[],med:[],qty:[]}; DAILY.set(id,s); }
+    s.t.push(ts); s.minp.push(nz(r[1])); s.mkt.push(nz(r[2])); s.med.push(nz(r[3])); s.qty.push(nz(r[4]));
+  }
+}
+// TSM trades
+const TRADES=[]; let tsmFileTime=null; const tsmRealms=new Set();
+for(const part of (T.tsm||[])){
+  if(part.kind==='meta'){ tsmFileTime=Number(part.lua); continue; }
+  const realm=(part.key.match(/^r@([^@]*)@/)||[])[1]||'';
+  tsmRealms.add(realm);
+  const rows=parseCSV(luaUnescape(part.lua)); const h=rows.shift()||[]; const ix={}; h.forEach((k,i)=>ix[k.trim()]=i);
+  for(const r of rows){
+    const item=r[ix.itemString]||''; const m=item.match(/^i:(\d+)/); if(!m) continue;
+    TRADES.push({kind:part.kind, realm, id:Number(m[1]), item, qty:Number(r[ix.quantity])||0, stack:Number(r[ix.stackSize])||1,
+      price:Number(r[ix.price])||0, other:r[ix.otherPlayer]||'', player:r[ix.player]||'', time:Number(r[ix.time])||0, source:r[ix.source]||''});
+  }
+}
+TRADES.sort((a,b)=>a.time-b.time);
+// Auctionator snapshots (your own scans)
+const SNAPS=new Map();
+for(const [fname,txt] of Object.entries(T.snapshots||{})){
+  const m=fname.match(/(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})/); if(!m) continue;
+  const ts=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]).getTime()/1000;
+  for(const r of parseCSV(txt)){
+    const id=Number(String(r[0]).replace(/"/g,'')); if(!id) continue;
+    let a=SNAPS.get(id); if(!a){a=[];SNAPS.set(id,a);}
+    a.push({t:ts, price:nz(r[2]), avail:nz(r[3])});
+  }
+}
+for(const a of SNAPS.values()) a.sort((x,y)=>x.t-y.t);
+
+const nameOf = id => (CAT.get(id)||{}).name || ('Item '+id);
+const qOf = id => { const c=CAT.get(id); return c&&c.q!=null?c.q:1; };
+const umbralUrl = id => 'https://umbralmarket.com/forever/item/'+id;
+function nameHtml(id){ return `<span class="q${qOf(id)}">${esc(nameOf(id))}</span><a class="ext" href="${umbralUrl(id)}" target="_blank" rel="noopener" title="Open on Umbral Market" onclick="event.stopPropagation()">↗</a>`; }
+
+function groupOf(c){
+  if(!c) return 'Other';
+  if(c.cls===0){ return {1:'Potions',2:'Elixirs',3:'Flasks'}[c.sub]||'Consumables'; }
+  if(c.cls===7){ return {12:'Enchanting',9:'Herbs',10:'Elemental',5:'Cloth',6:'Leather',7:'Metal & stone',8:'Meat',11:'Other trade goods',4:'Jewelcrafting'}[c.sub]||'Trade goods'; }
+  if(c.cls===12) return 'Quest items';
+  if(c.cls===3) return 'Gems';
+  return 'Other';
+}
+const GROUP_ORDER=['Potions','Elixirs','Flasks','Consumables','Herbs','Elemental','Enchanting','Other trade goods','Trade goods','Quest items','Gems','Other'];
+
+// ---------- analysis ----------
+const latestHouseTs = T.houseTs || Math.max(0,...[...TR.values()].map(s=>s.t[s.t.length-1]||0));
+function windowIdx(s, from){ const out=[]; for(let i=0;i<s.t.length;i++) if(s.t[i]>=from) out.push(i); return out; }
+function stats(id){
+  const s=TR.get(id), c=CAT.get(id);
+  const end = latestHouseTs || (s.t.length? s.t[s.t.length-1] : 0);
+  const idx = windowIdx(s, end-7*DAY);
+  const mins = idx.map(i=>s.minp[i]);
+  const st={n:idx.length};
+  st.now = c && c.minp!=null ? c.minp : (s.minp.length? s.minp[s.minp.length-1]:null);
+  st.qty = c? c.qty : null;
+  st.low = quantile(mins,0); st.high=quantile(mins,1); st.med=quantile(mins,0.5);
+  st.buy = quantile(mins,0.2); st.post = quantile(mins,0.75);
+  st.margin = (st.buy && st.post) ? (st.post*0.95 - st.buy)/st.buy : null;
+  const day = windowIdx(s, end-DAY);
+  const prevIdx = s.t.findIndex(t=>t>=end-DAY);
+  st.chg24 = c && c.chg24!=null ? c.chg24/100 : null;
+  st.enough = idx.length >= 24;
+  st.zone = !st.enough||st.now==null ? null : st.now<=st.buy ? 'buy' : st.now>=st.post ? 'sell' : null;
+  st.prof = relProfile(s, 28);
+  return st;
+}
+// relative price of each point vs median of points within ±84h (removes trend), profiles by local hour/weekday
+function relProfile(s, days){
+  const end = s.t.length? s.t[s.t.length-1]:0; const from=end-days*DAY;
+  const pts=[]; for(let i=0;i<s.t.length;i++) if(s.t[i]>=from && s.minp[i]!=null) pts.push([s.t[i], s.minp[i]]);
+  const hour=Array.from({length:24},()=>[]), wd=Array.from({length:7},()=>[]), cell=Array.from({length:168},()=>[]);
+  let lo=0, hi=0;
+  for(let i=0;i<pts.length;i++){
+    const t=pts[i][0];
+    while(pts[lo][0] < t-84*HOUR) lo++;
+    if(hi<i) hi=i; while(hi+1<pts.length && pts[hi+1][0] <= t+84*HOUR) hi++;
+    if(hi-lo < 24) continue;
+    const win=[]; for(let j=lo;j<=hi;j++) win.push(pts[j][1]);
+    const m=quantile(win,0.5); if(!m) continue;
+    const r=pts[i][1]/m - 1; if(!isFinite(r) || Math.abs(r)>0.6) continue;
+    const d=new Date(t*1000); const h=d.getHours(), w=d.getDay();
+    hour[h].push(r); wd[w].push(r); cell[w*24+h].push(r);
+  }
+  const avg=a=>a.length? a.reduce((x,y)=>x+y,0)/a.length : null;
+  return {hour:hour.map(avg), hourN:hour.map(a=>a.length), wd:wd.map(avg), wdN:wd.map(a=>a.length), cell:cell.map(avg), cellN:cell.map(a=>a.length), n:pts.length};
+}
+function bestTime(p){
+  let bh=null, bw=null;
+  p.hour.forEach((v,h)=>{ if(v!=null && p.hourN[h]>=3 && (bh==null||v<p.hour[bh])) bh=h; });
+  p.wd.forEach((v,w)=>{ if(v!=null && p.wdN[w]>=10 && (bw==null||v<p.wd[bw])) bw=w; });
+  return {bh, bw};
+}
+
+// ---------- header ----------
+const LABEL = ({A:'PvP',B:'PvE',D:'Roleplay',E:'Roleplay PvP'})[T.settings.set] || ('Set '+T.settings.set);
+$('#houseLabel').textContent = `${T.settings.region.toUpperCase()} · ${LABEL} · ${T.settings.faction[0].toUpperCase()+T.settings.faction.slice(1)}`;
+{
+  const parts=[];
+  const stale = Date.now()/1000 - T.generated > 3*HOUR;
+  parts.push(T.generated ? `<span class="${stale?'warn':''}">Updated ${ago(T.generated)}${stale?' — check Settings → Activity log':''}</span>` : '<span>Not updated yet</span>');
+  if(T.houseTs) parts.push(`<span>Latest auction scan: ${fmtTime(T.houseTs)}</span>`);
+  if(T.settings.sv) parts.push(`<span>TSM: ${TRADES.length} records${tsmFileTime?' (file saved '+ago(tsmFileTime)+')':''}</span>`);
+  else parts.push(`<span class="warn">WoW folder not found: set it in Settings to see your trades</span>`);
+  $('#status').innerHTML = parts.join('');
+  $('#footGen').textContent = 'Page data built ' + fmtTime(T.generated);
+}
+
+// ---------- tabs ----------
+let current = {tab:'watch', id:T.trackedIds[0], range:'7d'};
+function showTab(t){
+  current.tab=t;
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===t));
+  document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+t));
+  if(t==='item') renderItem();
+  if(t==='alerts') renderAlerts();
+  if(t==='settings') renderSettings();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function openItem(id){ current.id=id; if(!TR.has(id) && ['2d','7d','14d'].includes(current.range)) current.range='all'; showTab('item'); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none',2600); }
+
+// ---------- watch list ----------
+const STATS = new Map(); for(const id of T.trackedIds) STATS.set(id, stats(id));
+let watchSort = {key:null, dir:1};
+function renderWatch(){
+  const cols=[
+    ['Item',null],['Now','now',1],['24h','chg24',1],['7d low','low',1],['7d median','med',1],['Buy under','buy',1],['Post at','post',1],['Margin','margin',1],['Listed','qty',1],['Sold/day','spd',1],['Sale rate','sr',1],['Cheapest time',null],['',null]
+  ];
+  let h='<thead><tr>'+cols.map(c=>`<th class="${c[2]?'num':''}" data-k="${c[1]||''}">${c[0]}${watchSort.key&&watchSort.key===c[1]?(watchSort.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>';
+  const ids=[...T.trackedIds];
+  const val=(id,k)=>{ const s=STATS.get(id), c=CAT.get(id)||{}; return k==='spd'?c.spd : k==='sr'?c.sr : s[k]; };
+  const row = id => {
+    const s=STATS.get(id), c=CAT.get(id)||{};
+    const bt=bestTime(s.prof);
+    const btTxt = bt.bh!=null ? `${hourLabel(bt.bh)}${bt.bw!=null?' · '+WD[bt.bw]:''} <span style="color:var(--green)">${pct(s.prof.hour[bt.bh])}</span>` : '<span style="color:var(--faint)">not enough data</span>';
+    const zone = !s.enough ? '<span class="pill thin">building</span>' : s.zone==='buy' ? '<span class="pill buy">buy zone</span>' : s.zone==='sell' ? '<span class="pill sell">sell zone</span>' : '';
+    const chg = s.chg24==null?'–':`<span class="${s.chg24>0?'up':s.chg24<0?'down':''}">${pct(s.chg24)}</span>`;
+    return `<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${money(s.now)}</td><td class="num">${chg}</td><td class="num">${money(s.low)}</td><td class="num">${money(s.med)}</td><td class="num">${money(s.buy)}</td><td class="num">${money(s.post)}</td><td class="num">${s.margin==null?'–':`<span style="color:${s.margin>0.1?'var(--green)':s.margin<0?'var(--red)':'var(--dim)'}">${pct(s.margin)}</span>`}</td><td class="num">${num(c.qty)}</td><td class="num">${c.spd==null?'–':num(c.spd)}</td><td class="num">${c.sr==null?'–':Math.round(c.sr*100)+'%'}</td><td>${btTxt}</td><td>${zone}</td></tr>`;
+  };
+  if(watchSort.key){
+    ids.sort((a,b)=>{ const x=val(a,watchSort.key), y=val(b,watchSort.key); if(x==null) return 1; if(y==null) return -1; return (x-y)*watchSort.dir; });
+    h += ids.map(row).join('');
+  } else {
+    const groups=new Map(); for(const id of ids){ const g=groupOf(CAT.get(id)); if(!groups.has(g)) groups.set(g,[]); groups.get(g).push(id); }
+    const order=[...groups.keys()].sort((a,b)=>GROUP_ORDER.indexOf(a)-GROUP_ORDER.indexOf(b));
+    for(const g of order){ h+=`<tr class="grp"><td colspan="${cols.length}">${esc(g)}</td></tr>` + groups.get(g).map(row).join(''); }
+  }
+  h+='</tbody>';
+  const tbl=$('#watchTable'); tbl.innerHTML=h;
+  tbl.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id)));
+  tbl.querySelectorAll('th').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(!k){ watchSort={key:null,dir:1}; } else if(watchSort.key===k){ watchSort.dir*=-1; } else { watchSort={key:k,dir:1}; } renderWatch(); });
+}
+function shopTimes(){
+  const profs=[...STATS.values()].map(s=>s.prof).filter(p=>p.n>=48);
+  const hr=Array(24).fill(null).map((_,h)=>{ const v=profs.map(p=>p.hourN[h]>=3?p.hour[h]:null).filter(v=>v!=null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; });
+  const wd=Array(7).fill(null).map((_,w)=>{ const v=profs.map(p=>p.wdN[w]>=10?p.wd[w]:null).filter(v=>v!=null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; });
+  const bars=(el, vals, labels)=>{
+    const m=Math.max(0.005,...vals.filter(v=>v!=null).map(Math.abs));
+    el.innerHTML = vals.map((v,i)=>{ if(v==null) return `<div title="no data"><span style="height:2px;background:#333"></span>${labels[i]}</div>`;
+      const hgt=8+Math.abs(v)/m*80; const col=v<0?'var(--green)':'var(--red)';
+      return `<div title="${labels[i]}: ${pct(v,1)}"><span style="height:${hgt}%;background:${col};opacity:${0.35+0.65*Math.abs(v)/m}"></span>${labels[i]}</div>`; }).join('');
+  };
+  if(!profs.length){ ['#shopHour','#shopDay'].forEach(s=>$(s).innerHTML='<div class="empty" style="padding:10px">Needs about 2 days of data.</div>'); $('#shopHeat').innerHTML=''; return; }
+  bars($('#shopHour'), hr, Array.from({length:24},(_,h)=>h%3===0?hourLabel(h):''));
+  bars($('#shopDay'), wd, WD);
+  // heat: count of items >=3% below at each cell, coloured by average
+  let h='<div class="lab"></div>'+Array.from({length:24},(_,i)=>`<div class="hl">${i%3===0?hourLabel(i):''}</div>`).join('');
+  for(let w=0;w<7;w++){
+    h+=`<div class="lab">${WD[w]}</div>`;
+    for(let hh=0;hh<24;hh++){
+      const vals=profs.map(p=>p.cell[w*24+hh]).filter(v=>v!=null);
+      if(!vals.length){ h+='<div style="background:#1f232b"></div>'; continue; }
+      const a=vals.reduce((x,y)=>x+y,0)/vals.length; const cnt=vals.filter(v=>v<=-0.03).length;
+      h+=`<div title="${WD[w]} ${hourLabel(hh)}: average ${pct(a,1)}, ${cnt} of ${vals.length} items 3%+ cheaper" style="background:${heatColor(a)}">${cnt||''}</div>`;
+    }
+  }
+  $('#shopHeat').innerHTML=h;
+}
+function heatColor(v){ if(v==null) return '#1f232b'; const k=Math.max(-1,Math.min(1,v/0.08)); return k<0 ? `rgba(108,192,112,${0.15+0.85*-k})` : `rgba(224,108,117,${0.15+0.85*k})`; }
+
+// ---------- chart ----------
+function drawChart(el, o){
+  const W=Math.max(320, el.clientWidth||900), H=o.height||330, padL=72, padR=14, padT=10, volH=o.vol?60:0, gap=o.vol?14:0, padB=26;
+  const plotH=H-padT-padB-volH-gap;
+  const t0=o.t0, t1=o.t1;
+  const X=t=>padL+(t-t0)/(t1-t0||1)*(W-padL-padR);
+  let vals=[]; for(const s of o.series) s.t.forEach((t,i)=>{ if(t>=t0&&t<=t1&&s.v[i]!=null) vals.push(s.v[i]); });
+  for(const m of (o.markers||[])) if(m.t>=t0&&m.t<=t1) vals.push(m.v);
+  for(const l of (o.hlines||[])) if(l.v!=null) vals.push(l.v);
+  let lo=quantile(vals,0.01), hi=quantile(vals,0.99);
+  if(lo==null){ el.innerHTML='<div class="empty">No prices in this range yet.</div>'; return; }
+  if(hi===lo){ hi=hi*1.1+1; lo=lo*0.9; }
+  const span=hi-lo; lo=Math.max(0,lo-span*0.08); hi=hi+span*0.08;
+  const Y=v=>padT+(1-(v-lo)/(hi-lo))*plotH;
+  let svg=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
+  // grid y
+  for(let k=0;k<=4;k++){ const v=lo+(hi-lo)*k/4, y=Y(v); svg+=`<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="#262b35"/><text x="${padL-8}" y="${y+4}" fill="#8a919d" font-size="11" text-anchor="end">${moneyTxt(v)}</text>`; }
+  // x ticks: days
+  const spanDays=(t1-t0)/DAY; const step = spanDays>40?7:spanDays>14?2:1;
+  const startD=new Date(t0*1000); startD.setHours(0,0,0,0);
+  for(let d=new Date(startD); d.getTime()/1000<=t1; d.setDate(d.getDate()+step)){
+    const t=d.getTime()/1000; if(t<t0) continue; const x=X(t);
+    svg+=`<line x1="${x}" x2="${x}" y1="${padT}" y2="${H-padB}" stroke="#20242d"/><text x="${x+3}" y="${H-8}" fill="#8a919d" font-size="11">${d.toLocaleDateString(undefined,{weekday:spanDays<=14?'short':undefined,day:'numeric',month:'short'})}</text>`;
+  }
+  // volume
+  if(o.vol){
+    const vb=H-padB-volH; const vs=o.vol; let vmax=0; vs.t.forEach((t,i)=>{ if(t>=t0&&t<=t1&&vs.v[i]>vmax) vmax=vs.v[i]; });
+    const n=vs.t.filter(t=>t>=t0&&t<=t1).length; const bw=Math.max(1,(W-padL-padR)/Math.max(n,1)*0.8);
+    vs.t.forEach((t,i)=>{ if(t<t0||t>t1||vs.v[i]==null) return; const hgt=vmax? vs.v[i]/vmax*volH : 0; svg+=`<rect x="${X(t)-bw/2}" y="${vb+volH-hgt}" width="${bw}" height="${hgt}" fill="#3b4453"/>`; });
+    svg+=`<text x="${padL-8}" y="${vb+10}" fill="#8a919d" font-size="10.5" text-anchor="end">listed</text><text x="${padL-8}" y="${vb+23}" fill="#6b7280" font-size="10.5" text-anchor="end">${num(vmax)}</text>`;
+  }
+  // hlines
+  for(const l of (o.hlines||[])){ if(l.v==null||l.v<lo||l.v>hi) continue; const y=Y(l.v); svg+=`<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-dasharray="5 4" stroke-width="1.2" opacity=".85"/><text x="${W-padR-4}" y="${y-4}" fill="${l.color}" font-size="11" text-anchor="end">${esc(l.label)} ${moneyTxt(l.v)}</text>`; }
+  // series
+  const clip=v=>Math.max(lo,Math.min(hi,v));
+  for(const s of o.series){
+    let d='', pen=false, prevT=null;
+    s.t.forEach((t,i)=>{ const v=s.v[i]; if(t<t0||t>t1||v==null){ pen=false; return; }
+      if(prevT!=null && t-prevT > (o.gapBreak||4*HOUR)) pen=false;
+      d+=(pen?'L':'M')+X(t).toFixed(1)+','+Y(clip(v)).toFixed(1); pen=true; prevT=t; });
+    svg+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width||1.6}" ${s.dash?`stroke-dasharray="${s.dash}"`:''} opacity="${s.opacity||1}" stroke-linejoin="round"/>`;
+  }
+  // markers
+  for(const m of (o.markers||[])){ if(m.t<t0||m.t>t1) continue; const x=X(m.t), y=Y(clip(m.v));
+    if(m.type==='buy') svg+=`<path d="M${x},${y-7}L${x-6},${y+4}L${x+6},${y+4}Z" fill="#6cc070" stroke="#0b0d10"/>`;
+    else if(m.type==='sell') svg+=`<path d="M${x},${y+7}L${x-6},${y-4}L${x+6},${y-4}Z" fill="#e5c07b" stroke="#0b0d10"/>`;
+    else svg+=`<circle cx="${x}" cy="${y}" r="3.5" fill="#c678dd" stroke="#0b0d10"/>`; }
+  svg+=`<line id="hov" x1="0" x2="0" y1="${padT}" y2="${H-padB}" stroke="#7d8696" stroke-width="1" style="display:none"/><rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="transparent" id="hit"/></svg>`;
+  el.innerHTML = svg + '<div class="tip"></div>';
+  // hover
+  const main=o.series[0]; const tip=el.querySelector('.tip'), hov=el.querySelector('#hov'), hit=el.querySelector('#hit'), svgEl=el.querySelector('svg');
+  const idxs=[]; main.t.forEach((t,i)=>{ if(t>=t0&&t<=t1) idxs.push(i); });
+  hit.addEventListener('mousemove', ev=>{
+    const r=svgEl.getBoundingClientRect(); const px=(ev.clientX-r.left)*W/r.width; const t=t0+(px-padL)/(W-padL-padR)*(t1-t0);
+    let best=null, bd=Infinity; for(const i of idxs){ const dd=Math.abs(main.t[i]-t); if(dd<bd){bd=dd;best=i;} }
+    if(best==null) return;
+    const x=X(main.t[best]); hov.setAttribute('x1',x); hov.setAttribute('x2',x); hov.style.display='';
+    let html=`<div style="color:var(--dim)">${o.daily?fmtDay(main.t[best]):fmtTime(main.t[best])}</div>`;
+    for(const s of o.series){ const j=s.t.indexOf(main.t[best]); if(j>=0&&s.v[j]!=null) html+=`<div><i style="display:inline-block;width:9px;height:3px;background:${s.color};margin-right:6px;vertical-align:middle"></i>${esc(s.name)}: ${money(s.v[j])}</div>`; }
+    if(o.vol){ const j=o.vol.t.indexOf(main.t[best]); if(j>=0) html+=`<div style="color:var(--dim)">Listed: ${num(o.vol.v[j])}</div>`; }
+    for(const m of (o.markers||[])) if(Math.abs(m.t-main.t[best]) < (o.daily?DAY/2:HOUR)) html+=`<div style="color:${m.type==='buy'?'var(--green)':m.type==='sell'?'var(--gold)':'var(--purple)'}">${esc(m.label)}</div>`;
+    tip.innerHTML=html; tip.style.display='block';
+    const left=(x/W)*r.width; tip.style.left = (left > r.width*0.65 ? left-tip.offsetWidth-12 : left+12)+'px'; tip.style.top='8px';
+  });
+  hit.addEventListener('mouseleave', ()=>{ tip.style.display='none'; hov.style.display='none'; });
+}
+
+// ---------- item page ----------
+function holdings(id){
+  // FIFO match of TSM buys and sales for one item
+  const lots=[]; let realized=0, soldQty=0, soldGross=0, boughtQty=0, boughtCost=0, unmatched=0;
+  for(const tr of TRADES){ if(tr.id!==id) continue;
+    if(tr.kind==='Buys'){ lots.push({q:tr.qty, p:tr.price}); boughtQty+=tr.qty; boughtCost+=tr.qty*tr.price; }
+    else if(tr.kind==='Sales'){ let q=tr.qty; soldQty+=q; soldGross+=q*tr.price;
+      while(q>0 && lots.length){ const l=lots[0]; const take=Math.min(q,l.q); realized += take*(tr.price*0.95 - l.p); l.q-=take; q-=take; if(l.q===0) lots.shift(); }
+      if(q>0) unmatched+=q; } }
+  const holdQ=lots.reduce((a,l)=>a+l.q,0), holdC=lots.reduce((a,l)=>a+l.q*l.p,0);
+  return {boughtQty, avgBuy: boughtQty? boughtCost/boughtQty : null, soldQty, avgSell: soldQty? soldGross/soldQty:null, realized, unmatched, holdQ, holdAvg: holdQ? holdC/holdQ : null};
+}
+function renderItem(){
+  const sel=$('#itemSelect');
+  const opts=[...T.trackedIds].sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  let oh='<optgroup label="Tracked (hourly)">'+opts.map(id=>`<option value="${id}">${esc(nameOf(id))}</option>`).join('')+'</optgroup>';
+  if(!TR.has(current.id)) oh+=`<optgroup label="Daily only"><option value="${current.id}">${esc(nameOf(current.id))}</option></optgroup>`;
+  sel.innerHTML=oh; sel.value=String(current.id);
+  sel.onchange=()=>{ current.id=Number(sel.value); renderItem(); };
+  const id=current.id, tracked=TR.has(id), c=CAT.get(id)||{};
+  const ranges = tracked ? [['2d',2],['7d',7],['14d',14],['30d',30],['All',0]] : [['30d',30],['All',0]];
+  if(!ranges.some(r=>r[0].toLowerCase()===current.range.toLowerCase())) current.range = tracked?'7d':'all';
+  $('#rangeSeg').innerHTML = ranges.map(r=>`<button data-r="${r[0].toLowerCase()}" class="${r[0].toLowerCase()===current.range.toLowerCase()?'on':''}">${r[0]}</button>`).join('');
+  $('#rangeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{ current.range=b.dataset.r; renderItem(); });
+  $('#itemLinks').innerHTML = `<a href="${umbralUrl(id)}" target="_blank" rel="noopener">Open on Umbral Market ↗</a> &nbsp; <button class="btn" id="addAlertBtn">Add alert</button>` + (tracked?` &nbsp; <button class="btn" id="untrackBtn">Stop tracking</button>`:` &nbsp; <button class="btn" id="trackBtn" style="border-color:#3d6b47">Track hourly</button>`);
+  $('#addAlertBtn').onclick=()=>addAlertFor(id);
+  if(!tracked) $('#trackBtn').onclick=()=>trackItem(id); else $('#untrackBtn').onclick=()=>untrackItem(id);
+
+  const s = tracked ? TR.get(id) : (DAILY.get(id)||{t:[],minp:[],mkt:[],med:[],qty:[]});
+  const daily=!tracked;
+  const days = ranges.find(r=>r[0].toLowerCase()===current.range)[1];
+  const tEnd = Math.max(s.t.length? s.t[s.t.length-1]:0, latestHouseTs||0) + (daily?DAY:HOUR);
+  const tStart = days ? tEnd-days*DAY : (s.t[0]||tEnd-7*DAY) - (daily?DAY/2:HOUR);
+  const st = tracked ? STATS.get(id) : null;
+  const h = holdings(id);
+  const markers=[];
+  for(const tr of TRADES) if(tr.id===id && (tr.kind==='Buys'||tr.kind==='Sales')) markers.push({t:tr.time, v:tr.price, type:tr.kind==='Buys'?'buy':'sell', label:`You ${tr.kind==='Buys'?'bought':'sold'} ${tr.qty} @ ${moneyTxt(tr.price)}`});
+  for(const sn of (SNAPS.get(id)||[])) if(sn.price!=null) markers.push({t:sn.t, v:sn.price, type:'snap', label:`Your scan: ${moneyTxt(sn.price)}`});
+  const hlines=[];
+  if(st&&st.enough){ hlines.push({v:st.buy,color:'#6cc070',label:'buy under'}); hlines.push({v:st.post,color:'#e5c07b',label:'post at'}); }
+  if(h.holdQ>0){ hlines.push({v:h.holdAvg/0.95,color:'#c678dd',label:'your break-even'}); }
+
+  let body='';
+  // cards
+  const cards=[];
+  cards.push(['Now (cheapest)', money(c.minp), c.chg24!=null?`24h ${pct(c.chg24/100)}`:'']);
+  if(st){ cards.push(['Buy under', money(st.buy), '7d cheapest 20%']); cards.push(['Post at', money(st.post), '7d dearest 25%']); cards.push(['Margin', st.margin==null?'–':pct(st.margin), 'after 5% cut']); cards.push(['7d range', `${money(st.low,true)} – ${money(st.high,true)}`, 'median '+moneyTxt(st.med)]); }
+  cards.push(['Listed now', num(c.qty), c.n!=null? num(c.n)+' auctions':'']);
+  cards.push(['Sold/day', c.spd==null?'–':num(c.spd), c.sr==null?'':'sale rate '+Math.round(c.sr*100)+'%']);
+  if(h.holdQ>0) cards.push(['You hold', num(h.holdQ)+' @ '+moneyTxt(h.holdAvg), 'break-even '+moneyTxt(h.holdAvg/0.95)+' · +20% '+moneyTxt(h.holdAvg*1.2/0.95)]);
+  body+='<div class="cards">'+cards.map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="sub">${c[2]||''}</div></div>`).join('')+'</div>';
+  body+=`<div class="panel"><div class="chart" id="mainChart"></div><div class="legend"><span><i style="background:#61afef"></i>cheapest listing</span><span><i style="background:#8a919d"></i>median listing</span>${markers.length?'<span>▲ your buys ▼ your sales ● your Auctionator scans</span>':''}<span>${daily?'daily data (not on your tracked list)':'hourly data'}</span></div></div>`;
+  if(tracked){
+    body+='<h2>When is it cheapest?</h2><div class="note">Price compared with its own 7-day average at that time (green = cheaper). Last 4 weeks, your local time.</div>';
+    body+='<div class="grid2"><div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="itHour"></div></div><div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="itDay"></div></div></div>';
+    body+='<div class="panel" style="margin-top:14px"><div class="heat" id="itHeat"></div></div>';
+  }
+  const myTrades=TRADES.filter(t=>t.id===id);
+  if(myTrades.length){ body+='<h2>Your trades for this item</h2><div class="panel"><table>'+tradeRows(myTrades.slice().reverse(), false)+'</table></div>'; }
+  $('#itemBody').innerHTML=body;
+
+  drawChart($('#mainChart'), {t0:tStart, t1:tEnd, daily, gapBreak: daily?2.5*DAY:4*HOUR,
+    series:[{name:'Cheapest',t:s.t,v:s.minp,color:'#61afef',width:1.8},{name:'Median',t:s.t,v:s.med,color:'#8a919d',width:1.2,dash:'3 3',opacity:.8}],
+    vol:{t:s.t,v:s.qty}, markers, hlines, height:360});
+  if(tracked){
+    const p=st.prof;
+    const bars=(el, vals, ns, minN, labels)=>{ const m=Math.max(0.005,...vals.filter((v,i)=>v!=null&&ns[i]>=minN).map(Math.abs));
+      el.innerHTML=vals.map((v,i)=>{ if(v==null||ns[i]<minN) return `<div title="not enough data"><span style="height:2px;background:#333"></span>${labels[i]}</div>`;
+        return `<div title="${WD[i]&&labels.length===7?WD[i]:hourLabel(i)}: ${pct(v,1)} (${ns[i]} points)"><span style="height:${8+Math.abs(v)/m*80}%;background:${v<0?'var(--green)':'var(--red)'};opacity:${0.35+0.65*Math.abs(v)/m}"></span>${labels[i]}</div>`; }).join(''); };
+    bars($('#itHour'), p.hour, p.hourN, 3, Array.from({length:24},(_,h)=>h%3===0?hourLabel(h):''));
+    bars($('#itDay'), p.wd, p.wdN, 10, WD);
+    let hh='<div class="lab"></div>'+Array.from({length:24},(_,i)=>`<div class="hl">${i%3===0?hourLabel(i):''}</div>`).join('');
+    for(let w=0;w<7;w++){ hh+=`<div class="lab">${WD[w]}</div>`; for(let x=0;x<24;x++){ const v=p.cell[w*24+x]; hh+=`<div title="${WD[w]} ${hourLabel(x)}: ${v==null?'no data':pct(v,1)+' ('+p.cellN[w*24+x]+' pts)'}" style="background:${heatColor(v)}"></div>`; } }
+    $('#itHeat').innerHTML=hh;
+  }
+}
+function copyLine_unused(id){
+  const line=`${id}  # ${nameOf(id)}`;
+  const done=()=>toast('Copied: '+line+' — paste it into tracked_items.txt');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(line).then(done, ()=>prompt('Copy this line into tracked_items.txt:', line));
+  else prompt('Copy this line into tracked_items.txt:', line);
+}
+
+// ---------- trades ----------
+function tradeRows(list, withItem){
+  let h=`<thead><tr><th>When</th><th>Type</th>${withItem?'<th>Item</th>':''}<th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th><th>With</th></tr></thead><tbody>`;
+  const label={Buys:['Bought','var(--green)'],Sales:['Sold','var(--gold)'],Expired:['Expired','var(--faint)'],Cancelled:['Cancelled','var(--faint)']};
+  for(const t of list){ const L=label[t.kind]||[t.kind,'']; h+=`<tr class="${withItem?'row':''}" data-id="${t.id}"><td>${fmtTime(t.time)}</td><td style="color:${L[1]}">${L[0]}</td>${withItem?`<td>${nameHtml(t.id)}</td>`:''}<td class="num">${num(t.qty)}</td><td class="num">${t.price?money(t.price):'–'}</td><td class="num">${t.price?money(t.price*t.qty,true):'–'}</td><td style="color:var(--dim)">${esc(t.other)}</td></tr>`; }
+  return h+'</tbody>';
+}
+function renderTrades(){
+  const note=[];
+  if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
+  else if(!TRADES.length) note.push('No TSM accounting records found yet.');
+  note.push('From TradeSkillMaster: sales and expiries appear only after you open the mail. Profit is after the 5% cut, matching sales to your earliest unsold buys. Sales with no recorded buy (e.g. before TSM was enabled) show no profit.');
+  if(tsmRealms.size>1) note.push('Includes TSM data for: '+[...tsmRealms].map(esc).join(', ')+'.');
+  $('#tradesNote').innerHTML=note.join(' ');
+  const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))];
+  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num">Profit</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
+  let total=0, anyMatched=false;
+  const rows=ids.map(id=>({id,h:holdings(id)})).sort((a,b)=>b.h.holdQ-a.h.holdQ || b.h.realized-a.h.realized);
+  for(const {id,h:x} of rows){
+    total+=x.realized; if(x.soldQty-x.unmatched>0) anyMatched=true; const now=(CAT.get(id)||{}).minp;
+    let status=''; if(x.holdQ>0 && now!=null){ const be=x.holdAvg/0.95; status = now>=x.holdAvg*1.2/0.95 ? '<span class="pill sell">+20% reached</span>' : now>=be ? '<span class="pill buy">above break-even</span>' : `<span style="color:var(--red);font-size:12px">${pct(now/be-1)} vs break-even</span>`; }
+    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
+  }
+  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="4"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="5"></td></tr>`;
+  else h+='<tr><td colspan="11" class="empty">No buys or sales recorded yet.</td></tr>';
+  $('#tradeSummary').innerHTML=h+'</tbody>';
+  $('#tradeLog').innerHTML = TRADES.length ? tradeRows(TRADES.slice().reverse(), true) : '<tr><td class="empty">Nothing yet.</td></tr>';
+  document.querySelectorAll('#tradeSummary tr.row, #tradeLog tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id)));
+}
+
+// ---------- market ----------
+function med14(id){ const s=DAILY.get(id); if(!s) return null; const from=(s.t[s.t.length-1]||0)-14*DAY; const v=[]; s.t.forEach((t,i)=>{ if(t>=from && t<(s.t[s.t.length-1]) && s.minp[i]!=null) v.push(s.minp[i]); }); return v.length>=5? quantile(v,0.5):null; }
+function marketRow(id, extra){ const c=CAT.get(id)||{}; return `<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td style="color:var(--faint)">${id}</td><td class="num">${money(c.minp)}</td>${extra||''}<td class="num">${num(c.qty)}</td><td class="num">${c.spd==null?'–':num(c.spd)}</td><td class="num">${c.sr==null?'–':Math.round(c.sr*100)+'%'}</td><td>${TR.has(id)?'<span class="pill thin">tracked</span>':`<button class="btn cp" data-id="${id}">track</button>`}</td></tr>`; }
+function bindRows(tbl){ tbl.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id))); tbl.querySelectorAll('button.cp').forEach(b=>b.onclick=e=>{ e.stopPropagation(); trackItem(Number(b.dataset.id)); }); }
+function renderMarket(){
+  const search=$('#search');
+  const doSearch=()=>{
+    const q=search.value.trim().toLowerCase(); const tbl=$('#searchResults');
+    if(!q){ tbl.innerHTML='<tr><td class="empty">Type to search '+CAT.size.toLocaleString()+' items on the house right now.</td></tr>'; return; }
+    let res=[]; for(const c of CAT.values()){ const n=c.name.toLowerCase(); if(String(c.id)===q) res.push([0,c]); else if(n===q) res.push([1,c]); else if(n.startsWith(q)) res.push([2,c]); else if(n.includes(q)) res.push([3,c]); }
+    res.sort((a,b)=>a[0]-b[0] || (b[1].spd||0)-(a[1].spd||0)); res=res.slice(0,60);
+    tbl.innerHTML='<thead><tr><th>Item</th><th>ID</th><th class="num">Now</th><th class="num">Listed</th><th class="num">Sold/day</th><th class="num">Sale rate</th><th></th></tr></thead><tbody>'+(res.length? res.map(r=>marketRow(r[1].id)).join('') : '<tr><td colspan="7" class="empty">No match on the house right now.</td></tr>')+'</tbody>';
+    bindRows(tbl);
+  };
+  search.oninput=doSearch; doSearch();
+  // deals
+  const deals=[];
+  for(const c of CAT.values()){ if(c.minp==null||(c.spd||0)<20||(c.sr||0)<0.3) continue; const m=med14(c.id); if(!m) continue; const d=c.minp/m-1; if(d<=-0.2) deals.push([d,c.id,m]); }
+  deals.sort((a,b)=>a[0]-b[0]);
+  const dt=$('#deals');
+  dt.innerHTML='<thead><tr><th>Item</th><th>ID</th><th class="num">Now</th><th class="num">14d typical</th><th class="num">Below by</th><th class="num">Listed</th><th class="num">Sold/day</th><th class="num">Sale rate</th><th></th></tr></thead><tbody>'+(deals.length? deals.slice(0,60).map(d=>marketRow(d[1], `<td class="num">${money(d[2])}</td><td class="num" style="color:var(--green)">${pct(d[0])}</td>`)).join('') : `<tr><td colspan="9" class="empty">${DAYS.length<6?'Needs about a week of daily data.':'No deals right now.'}</td></tr>`)+'</tbody>';
+  bindRows(dt);
+  // movers
+  const liquid=[...CAT.values()].filter(c=>c.chg24!=null && (c.spd||0)>=50 && c.mkt!=null);
+  const fall=liquid.slice().sort((a,b)=>a.chg24-b.chg24).slice(0,15), rise=liquid.slice().sort((a,b)=>b.chg24-a.chg24).slice(0,15);
+  const mv=(el,list)=>{ el.innerHTML='<thead><tr><th>Item</th><th class="num">Market</th><th class="num">24h</th><th class="num">Sold/day</th></tr></thead><tbody>'+list.map(c=>`<tr class="row" data-id="${c.id}"><td>${nameHtml(c.id)}</td><td class="num">${money(c.mkt)}</td><td class="num ${c.chg24>0?'up':'down'}">${pct(c.chg24/100)}</td><td class="num">${num(c.spd)}</td></tr>`).join('')+'</tbody>'; bindRows(el); };
+  mv($('#fallers'), fall); mv($('#risers'), rise);
+}
+
+// ---------- alerts tab ----------
+function parseMoneyTxt(t){
+  if(t==null) return null; t=String(t).trim().toLowerCase().replace(/\s+/g,''); if(!t) return null;
+  let m=t.match(/^(\d+(?:\.\d+)?)g$/); if(m) return Math.round(parseFloat(m[1])*10000);
+  m=t.match(/^(?:(\d+)g)?(?:(\d+)s)?(?:(\d+)c)?$/); if(m && (m[1]||m[2]||m[3])) return (+(m[1]||0))*10000+(+(m[2]||0))*100+(+(m[3]||0));
+  if(/^\d+$/.test(t)) return +t; return null;
+}
+const AL_DEFAULT={ntfy_topic:'',ntfy_server:'https://ntfy.sh',quiet_hours:'',holdings:'on',deals:'on',deal_discount:'30',deal_min_sold_per_day:'150',deal_min_sale_rate:'50',deal_min_price:'10s'};
+function parseAlerts(text){
+  const cfg=Object.assign({},AL_DEFAULT), targets=[], extra=[];
+  for(const raw of String(text||'').split(/\r?\n/)){
+    const t=raw.trim(); if(!t||t.startsWith('#')) continue;
+    let m=t.match(/^(\d+)\s+(below|under|above|over)\s+([0-9gsc.\s]+?)\s*(#.*)?$/i);
+    if(m){ const p=parseMoneyTxt(m[3]); if(p!=null) targets.push({id:+m[1],dir:/above|over/i.test(m[2])?'above':'below',price:p,note:m[4]?m[4].replace(/^#\s*/,'').trim():''}); continue; }
+    m=t.match(/^([a-z_]+)\s*=\s*([^#]*?)\s*(#.*)?$/i);
+    if(m){ if(m[1] in AL_DEFAULT) cfg[m[1]]=m[2]; else extra.push(t); }
+  }
+  return {cfg,targets,extra};
+}
+function buildAlerts(a){
+  const c=a.cfg, L=[];
+  L.push('# WoW Price Tracker - phone alerts (checked every hourly run)','# Edited from the dashboard\'s Alerts tab ('+new Date().toLocaleString()+'). You can also edit this file in Notepad.',
+    '# Alerts go to the free "ntfy" app on your phone. In the app tap +, enter the topic below, and Subscribe.','# Keep the topic private: anyone who knows it can read your alerts.',
+    'ntfy_topic = '+c.ntfy_topic.trim(),'ntfy_server = '+(c.ntfy_server||'https://ntfy.sh'),'',
+    '# Quiet hours (24h clock): alerts still arrive, but without sound. Example: quiet_hours = 23-7','quiet_hours = '+(c.quiet_hours||'').trim(),'',
+    '# ---- Your price targets ----','# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note','# Prices like 50s, 1g20s, 1g 20s 5c, 1.5g.');
+  for(const t of a.targets){ const name=nameOf(t.id); const note=(t.note||name).replace(/[\r\n#]/g,' '); L.push(`${t.id} ${t.dir} ${moneyTxt(t.price).replace(/ /g,'')}`.padEnd(26)+'# '+note); }
+  L.push('','# ---- Your holdings (from TradeSkillMaster) ----','# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).','holdings = '+c.holdings,'',
+    '# ---- Big deals on any item ----','# Items already sliding for several days are skipped (they tend to keep falling).',
+    'deals = '+c.deals,'deal_discount = '+c.deal_discount+'            # % under the 14-day typical price','deal_min_sold_per_day = '+c.deal_min_sold_per_day,
+    'deal_min_sale_rate = '+c.deal_min_sale_rate+'       # % of auctions that sell','deal_min_price = '+c.deal_min_price+'          # ignore items cheaper than this per unit');
+  if(a.extra.length) L.push('',...a.extra);
+  return L.join('\r\n')+'\r\n';
+}
+let AL=null, alDirty=false, alHandle=null;
+function alLoad(){
+  let text=T.alertsTxt||'', src='your saved alerts';
+  AL=parseAlerts(text); AL.src=src;
+  if(!T.alertsTxt && !AL.targets.length) AL.src='no alerts set up yet: add targets here and save';
+}
+function alDirtyMsg(){ alDirty=true; $('#alSaveMsg').innerHTML='<span style="color:var(--gold)">Unsaved changes</span>'; }
+function renderAlerts(){
+  if(!AL) alLoad();
+  $('#alSource').innerHTML='Showing '+esc(AL.src)+'. "Now" is the cheapest listing in the latest scan.';
+  // targets table
+  let h='<thead><tr><th>Item</th><th>Alert when</th><th class="num">Target</th><th class="num">Now</th><th>Status</th><th>Note</th><th></th></tr></thead><tbody>';
+  if(!AL.targets.length) h+='<tr><td colspan="7" class="empty" style="padding:16px">No targets yet. Add one below, or use "Add alert" on any item page.</td></tr>';
+  AL.targets.forEach((t,i)=>{
+    const now=(CAT.get(t.id)||{}).minp; let dist='–', st='<span style="color:var(--faint)">not listed now</span>';
+    if(now!=null){ const d=now/t.price-1; dist=pct(d,1);
+      const hit = t.dir==='below' ? now<=t.price : now>=t.price;
+      st = hit ? '<span class="pill buy">triggered</span>' : `<span style="color:var(--dim)">${Math.abs(Math.round(d*100))}% ${t.dir==='below'?'above':'below'} target</span>`; }
+    h+=`<tr class="row" data-i="${i}"><td>${nameHtml(t.id)}</td><td><select data-k="dir" data-i="${i}"><option ${t.dir==='below'?'selected':''}>below</option><option ${t.dir==='above'?'selected':''}>above</option></select></td>
+      <td class="num"><input type="text" data-k="price" data-i="${i}" value="${esc(moneyTxt(t.price))}" style="width:110px;text-align:right"></td><td class="num">${money(now)}</td><td>${st}</td>
+      <td><input type="text" data-k="note" data-i="${i}" value="${esc(t.note||'')}" style="width:170px"></td><td><button class="btn" data-del="${i}">Remove</button></td></tr>`;
+  });
+  const tbl=$('#alTargets'); tbl.innerHTML=h+'</tbody>';
+  tbl.querySelectorAll('tr.row td:first-child').forEach(td=>td.onclick=()=>openItem(AL.targets[+td.parentNode.dataset.i].id));
+  tbl.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ AL.targets.splice(+b.dataset.del,1); alDirtyMsg(); renderAlerts(); });
+  tbl.querySelectorAll('select[data-k],input[data-k]').forEach(el=>el.onchange=()=>{ const t=AL.targets[+el.dataset.i];
+    if(el.dataset.k==='price'){ const p=parseMoneyTxt(el.value); if(p==null){ el.style.borderColor='var(--red)'; return; } t.price=p; }
+    else t[el.dataset.k]=el.value; alDirtyMsg(); renderAlerts(); });
+  // datalist
+  fillItemList();
+  // settings
+  const c=AL.cfg;
+  $('#alHold').checked=c.holdings==='on'; $('#alDeals').checked=c.deals==='on';
+  $('#alDisc').value=c.deal_discount; $('#alSpd').value=c.deal_min_sold_per_day; $('#alSr').value=c.deal_min_sale_rate; $('#alMinP').value=c.deal_min_price;
+  $('#alTopic').value=c.ntfy_topic; $('#alQuiet').value=c.quiet_hours;
+  // holdings preview
+  const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys').map(t=>t.id))].map(id=>({id,h:holdings(id)})).filter(x=>x.h.holdQ>0);
+  let hh='<thead><tr><th>Item</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20%</th><th class="num">Now</th><th>Status</th></tr></thead><tbody>';
+  if(!ids.length) hh+='<tr><td colspan="6" style="color:var(--dim)">No unsold buys in your TSM log.</td></tr>';
+  for(const {id,h:x} of ids){ const now=(CAT.get(id)||{}).minp, be=x.holdAvg/0.95, t20=x.holdAvg*1.2/0.95;
+    const st= now==null?'–' : now>=t20?'<span class="pill sell">+20% reached</span>' : now>=be?'<span class="pill buy">above break-even</span>' : `<span style="color:var(--dim)">needs ${pct(be/now-1,0)} to break even</span>`;
+    hh+=`<tr><td>${nameHtml(id)}</td><td class="num">${x.holdQ} @ ${money(x.holdAvg)}</td><td class="num">${money(be)}</td><td class="num">${money(t20)}</td><td class="num">${money(now)}</td><td>${st}</td></tr>`; }
+  $('#alHoldTable').innerHTML=hh+'</tbody>';
+  // deal preview with current settings
+  alDealPreview();
+  // log
+  const log=(T.alertsLog||'').split(/\r?\n/).filter(Boolean).reverse();
+  $('#alLog').innerHTML = log.length ? '<tbody>'+log.slice(0,40).map(l=>{ const m=l.match(/^(\S+ \S+)\s+(.*?)\s\|\s(.*)$/); return m?`<tr><td style="color:var(--dim)">${esc(m[1])}</td><td style="font-weight:560">${esc(m[2])}</td><td style="white-space:normal;color:var(--dim)">${esc(m[3])}</td></tr>`:`<tr><td colspan="3">${esc(l)}</td></tr>`; }).join('')+'</tbody>' : '<tr><td style="color:var(--dim)">No alerts sent yet.</td></tr>';
+}
+function alDealPreview(){
+  const c=AL.cfg; const disc=parseFloat(c.deal_discount)||30, spd=parseFloat(c.deal_min_sold_per_day)||0, sr=parseFloat(c.deal_min_sale_rate)||0, mp=parseMoneyTxt(c.deal_min_price)||0;
+  const today=new Date().toISOString().slice(0,10); const dd=DAYS.filter(d=>d!==today).slice(-14); let n=0; const names=[];
+  if(dd.length>=10) for(const x of CAT.values()){
+    if(x.minp==null||x.minp<mp||(x.spd||0)<spd||((x.sr||0)*100)<sr) continue; const s=DAILY.get(x.id); if(!s) continue;
+    const v=[]; s.t.forEach((t,i)=>{ const d=new Date(t*1000).toISOString().slice(0,10); if(dd.includes(d)&&s.minp[i]!=null) v.push(s.minp[i]); });
+    if(v.length<10) continue; const med=quantile(v,.5), rec=quantile(v.slice(-3),.5);
+    if(x.minp/med<=1-disc/100 && rec>=0.85*med){ n++; if(names.length<5) names.push(x.name); }
+  }
+  $('#alDealPreview').innerHTML = dd.length<10 ? 'Deal alerts start once 10 days of daily data are saved.' : `With these settings, <b>${n}</b> item${n===1?'':'s'} would count as a deal right now${names.length?': '+names.map(esc).join(', ')+(n>names.length?'…':''):''}.`;
+}
+function alBindStatic(){
+  const set=(id,k,fn)=>{ $(id).onchange=()=>{ AL.cfg[k]=fn($(id)); alDirtyMsg(); if(k.startsWith('deal')) alDealPreview(); }; };
+  set('#alHold','holdings',e=>e.checked?'on':'off'); set('#alDeals','deals',e=>e.checked?'on':'off');
+  set('#alDisc','deal_discount',e=>e.value.trim()); set('#alSpd','deal_min_sold_per_day',e=>e.value.trim()); set('#alSr','deal_min_sale_rate',e=>e.value.trim()); set('#alMinP','deal_min_price',e=>e.value.trim());
+  set('#alTopic','ntfy_topic',e=>e.value.trim()); set('#alQuiet','quiet_hours',e=>e.value.trim());
+  $('#alAdd').onclick=()=>{
+    const v=$('#alItem').value.trim(); let id=null; const m=v.match(/\((\d+)\)\s*$/)||v.match(/^(\d+)$/);
+    if(m) id=+m[1]; else { const lc=v.toLowerCase(); for(const c of CAT.values()) if(c.name.toLowerCase()===lc){ id=c.id; break; } }
+    const p=parseMoneyTxt($('#alPrice').value);
+    if(!id){ toast('Pick an item from the list (name or ID)'); return; } if(p==null){ toast('Price not understood: try 50s, 1g20s or 1.5g'); return; }
+    AL.targets.push({id,dir:$('#alDir').value,price:p,note:$('#alNote').value.trim()}); $('#alItem').value=''; $('#alPrice').value=''; $('#alNote').value='';
+    alDirtyMsg(); renderAlerts();
+  };
+  $('#alSave').onclick=alSave;
+}
+async function alSave(){
+  if(!AL.cfg.ntfy_topic){ toast('Enter your ntfy topic first'); return; }
+  const text=buildAlerts(AL);
+  await window.api.saveAlerts(text); T.alertsTxt=text; alDirty=false;
+  $('#alSaveMsg').innerHTML='<span style="color:var(--green)">Saved. Checked at the next hourly update, or click Update now.</span>';
+}
+window.addEventListener('beforeunload', e=>{ if(alDirty){ e.preventDefault(); e.returnValue=''; } });
+function addAlertFor(id){
+  if(!AL) alLoad();
+  const st=STATS.get(id); const c=CAT.get(id)||{};
+  $('#alItem').value=`${nameOf(id)} (${id})`; $('#alDir').value='below';
+  const p = st&&st.enough ? st.buy : c.minp ? c.minp*0.9 : null; $('#alPrice').value = p? moneyTxt(p).replace(/ /g,'') : '';
+  showTab('alerts'); $('#alPrice').focus(); toast('Check the price, then press Add target and Save');
+}
+
+// ---------- app: tracking, settings, updates ----------
+function fillItemList(){ const dl=$('#alItemList'); if(!dl.childElementCount){ dl.innerHTML=[...CAT.values()].sort((a,b)=>(b.spd||0)-(a.spd||0)).map(c=>`<option value="${esc(c.name)} (${c.id})">`).join(''); } }
+function idFromInput(v){ v=String(v||'').trim(); const m=v.match(/\((\d+)\)\s*$/)||v.match(/^(\d+)$/); if(m) return +m[1]; const lc=v.toLowerCase(); for(const c of CAT.values()) if(c.name.toLowerCase()===lc) return c.id; return null; }
+async function saveTrackedIds(ids, msg){
+  await window.api.saveTracked(ids.map(id=>({id, name:nameOf(id)})));
+  toast(msg||'Saved'); manualUpdate=true; setUpdating(true); await window.api.updateNow(); location.reload();
+}
+function trackItem(id){ if(T.trackedIds.includes(id)) return; saveTrackedIds([...T.trackedIds, id], 'Tracking '+nameOf(id)+': loading its last 7 days of hourly prices…'); }
+function untrackItem(id){ if(!confirm('Stop tracking '+nameOf(id)+'? Its saved hourly history is kept in case you track it again.')) return; saveTrackedIds(T.trackedIds.filter(x=>x!==id), 'Stopped tracking '+nameOf(id)); }
+let manualUpdate=false;
+function setUpdating(on){ const b=$('#updBtn'); b.disabled=on; b.innerHTML= on ? 'Updating…' : '&#x27F3; Update now'; }
+$('#updBtn').onclick=async()=>{ if(typeof alDirty!=='undefined' && alDirty){ toast('Save your alert changes first'); return; } manualUpdate=true; setUpdating(true); await window.api.updateNow(); };
+window.api.onStatus(s=>{ if(s.running) setUpdating(true); });
+window.api.onUpdated(r=>{
+  if(manualUpdate || !(typeof alDirty!=='undefined' && alDirty)){ if(r && !r.ok && manualUpdate){ setUpdating(false); toast('Update had a problem: '+(r.errors||[]).join('; ')+' (see Settings → Activity log)'); manualUpdate=false; return; } location.reload(); return; }
+  setUpdating(false); $('#status').insertAdjacentHTML('beforeend','<span style="color:var(--green)">New prices are in. Save your alerts, then click Update now or press F5.</span>');
+});
+let HOUSES={};
+async function loadSets(region, sel){
+  const s=$('#stSet'); s.innerHTML='<option>loading…</option>';
+  try{ const h=await window.api.houses(region); HOUSES[region]=h; s.innerHTML=h.sets.filter(x=>!x.empty).map(x=>`<option value="${x.set}">${esc(x.label)}</option>`).join(''); if(sel) s.value=sel; }
+  catch(e){ s.innerHTML='<option value="">could not load</option>'; }
+}
+function renderSettings(){
+  fillItemList();
+  const st=T.settings;
+  $('#stRegion').value=st.region; $('#stFaction').value=st.faction; loadSets(st.region, st.set);
+  $('#stRegion').onchange=()=>loadSets($('#stRegion').value);
+  $('#stHouseSave').onclick=async()=>{
+    const region=$('#stRegion').value, set=$('#stSet').value, faction=$('#stFaction').value, h=HOUSES[region];
+    const s=h && h.sets.find(x=>x.set===set); if(!s){ toast('Could not load the house list'); return; }
+    const house=s.houses[faction];
+    if(String(house)===String(st.house)){ $('#stHouseMsg').textContent='That is already your house.'; return; }
+    if(!confirm(`Switch to ${region.toUpperCase()} ${s.label} ${faction}? Your saved history is for the current house.`)) return;
+    await window.api.saveSettings({Region:region, Set:set, Faction:faction, House:String(house)});
+    manualUpdate=true; setUpdating(true); await window.api.updateNow();
+  };
+  $('#stSvNow').innerHTML = st.sv ? `Using: <code>${esc(st.sv)}</code> ${st.svSetting==='auto'?'<span class="note">(found automatically)</span>':''}` : '<span style="color:var(--red)">Not found: your trades and holdings can\'t be shown. Choose the folder below.</span>';
+  $('#stSvPick').onclick=async()=>{ const r=await window.api.pickFolder(); if(!r) return;
+    if(!r.hasTsm && !confirm('TradeSkillMaster.lua is not in that folder. Use it anyway?')) return;
+    await window.api.saveSettings({SavedVariables:r.path}); location.reload(); };
+  $('#stSvAuto').onclick=async()=>{ await window.api.saveSettings({SavedVariables:'auto'}); location.reload(); };
+  // tracked items
+  let h='<thead><tr><th>Item</th><th class="num">Now</th><th class="num">Hours saved</th><th></th></tr></thead><tbody>';
+  for(const id of [...T.trackedIds].sort((a,b)=>nameOf(a).localeCompare(nameOf(b)))){ const s=TR.get(id);
+    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${money((CAT.get(id)||{}).minp)}</td><td class="num">${s?num(s.t.length):0}</td><td><button class="btn" data-un="${id}">Stop tracking</button></td></tr>`; }
+  const tt=$('#stTracked'); tt.innerHTML=h+'</tbody>';
+  tt.querySelectorAll('tr.row td:first-child').forEach(td=>td.onclick=()=>openItem(+td.parentNode.dataset.id));
+  tt.querySelectorAll('[data-un]').forEach(b=>b.onclick=()=>untrackItem(+b.dataset.un));
+  $('#stAddBtn').onclick=()=>{ const id=idFromInput($('#stAddItem').value); if(!id){ toast('Pick an item from the list'); return; } if(T.trackedIds.includes(id)){ toast('Already tracked'); return; } trackItem(id); };
+  // app
+  $('#stStartup').checked=!!T.app.startup;
+  $('#stStartup').onchange=async()=>{ const v=await window.api.setStartup($('#stStartup').checked); $('#stStartup').checked=v; toast(v?'Starts with Windows':'Won\'t start with Windows'); };
+  $('#stDays').value=String(st.dashboardDays||'35');
+  $('#stDays').onchange=async()=>{ await window.api.saveSettings({DashboardDays:$('#stDays').value}); location.reload(); };
+  $('#stTest').onclick=async()=>{ $('#stTest').disabled=true; const r=await window.api.testAlert(); $('#stTest').disabled=false; toast(r.ok?'Test alert sent: check your phone':'Could not send: '+r.error); };
+  $('#stFolder').onclick=()=>window.api.openFolder();
+  const showUpd=st=>{ if(!st) return; $('#stUpdMsg').textContent=(st.message||'')+(st.lastCheck&&!st.checking?' · checked '+ago(st.lastCheck):''); $('#stUpd').disabled=!!st.checking; };
+  window.api.updateState().then(showUpd); window.api.onUpdateState(showUpd);
+  $('#stUpd').onclick=()=>window.api.checkUpdates();
+  $('#stAbout').innerHTML=`Version ${esc(T.app.version)} · data in <code>${esc(T.app.base)}</code> · prices from <a href="https://umbralmarket.com/forever" target="_blank">Data by Umbral Market</a>`;
+  const lg=$('#stLog'); lg.textContent=(T.log||'').split('\n').reverse().join('\n');
+}
+
+renderWatch(); shopTimes(); renderTrades(); renderMarket(); alBindStatic();
+let rt; window.addEventListener('resize', ()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(current.tab==='item') renderItem(); },200); });
+};
+</script>
+<script>
+window.api.getData().then(d=>{ window.TRACKER=d; window.startDashboard(); }).catch(e=>{ document.querySelector('main').innerHTML='<div class="empty">Could not load data: '+String(e&&e.message||e)+'</div>'; });
+</script>
+</body>
+</html>

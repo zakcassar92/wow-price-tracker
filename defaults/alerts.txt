@@ -1,0 +1,31 @@
+# WoW Price Tracker - phone alerts (checked every hourly run)
+# Alerts go to the free "ntfy" app on your phone. In the app tap +, enter the topic below, and Subscribe.
+# Keep the topic private: anyone who knows it can read your alerts. Change it to any hard-to-guess word if you like.
+ntfy_topic =
+ntfy_server = https://ntfy.sh
+
+# Quiet hours (24h clock, your PC's time): alerts still arrive, but without sound. Example: quiet_hours = 23-7
+quiet_hours =
+
+# ---- Your price targets ----
+# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note
+# Prices like 50s, 1g20s, 1g 20s 5c, 1.5g. Item IDs are in the dashboard's Market tab.
+# Each target alerts once, then again only after the price has moved back away (3%) and returned.
+13463 below 50s      # Dreamfoil - weekend herb dip
+249399 below 65s     # Frilled Lichen - weekend herb dip
+8846 below 50s       # Gromsblood - weekend herb dip
+7068 below 33s       # Elemental Fire - cheaper than this week's low
+14256 below 40s      # Felcloth
+
+# ---- Your holdings (from TradeSkillMaster) ----
+# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).
+holdings = on
+
+# ---- Big deals on any item ----
+# Alerts when a well-selling item is far under its 14-day typical price.
+# Items already sliding for several days are skipped (they tend to keep falling).
+deals = on
+deal_discount = 30            # % under the 14-day typical price
+deal_min_sold_per_day = 150
+deal_min_sale_rate = 50       # % of auctions that sell
+deal_min_price = 10s          # ignore items cheaper than this per unit

@@ -1,0 +1,63 @@
+{
+  "name": "wow-price-tracker",
+  "version": "2.1.0",
+  "description": "WoW Forever auction price tracker with phone alerts (data by Umbral Market)",
+  "main": "main.js",
+  "scripts": {
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "keywords": [],
+  "author": "WoW Price Tracker",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
+  },
+  "productName": "WoW Price Tracker",
+  "build": {
+    "appId": "com.wowpricetracker.app",
+    "productName": "WoW Price Tracker",
+    "copyright": "Personal use",
+    "files": [
+      "main.js",
+      "preload.js",
+      "collector.js",
+      "renderer/**",
+      "assets/**",
+      "defaults/**",
+      "package.json",
+      "updater.js"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "WoW Price Tracker",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "WoW-Price-Tracker-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "afterPack": "build/afterPack.js"
+  }
+}
