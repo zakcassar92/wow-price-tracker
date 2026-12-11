@@ -42,6 +42,12 @@ tr.grp td{color:var(--gold);font-weight:600;padding-top:14px;border-bottom:1px s
 tbody tr.row{cursor:pointer} tbody tr.row:hover td{background:#232834}
 .q0{color:#9d9d9d}.q1{color:#e8e8e8}.q2{color:#3fd34b}.q3{color:#4a9eff}.q4{color:#b46cf0}.q5{color:#ff8a1c}
 .ext{color:var(--faint);font-size:11px;margin-left:5px}
+.info{position:relative;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid #4a5263;color:var(--dim);margin-left:8px;cursor:pointer;vertical-align:middle;user-select:none;font-weight:400}
+.info b{font:italic 700 11px Georgia,serif;line-height:1}
+.info:hover,.info.open{color:var(--text);border-color:var(--blue)}
+.info .tip{display:none;position:absolute;top:24px;left:-12px;z-index:30;width:max-content;max-width:440px;white-space:normal;background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:#cfd3da;box-shadow:0 8px 24px #000a;text-align:left;cursor:default}
+.info.open .tip{display:block}
+.info .tip b{font:inherit;font-weight:650}
 a.iname{text-decoration:none} a.iname:hover{text-decoration:underline}
 .g{color:var(--gold)}.s{color:var(--silver)}.c{color:var(--copper)}
 .up{color:var(--red)} .down{color:var(--green)}
@@ -101,17 +107,15 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 
 <main>
   <section class="tab on" id="tab-watch">
-    <h2>Watch list</h2>
-    <div class="note">Prices from the last 7 days of hourly data. <b>Buy under</b> = the cheapest 20% of hours, <b>post at</b> = the dearest 25% of hours. Margin is after the 5% auction house cut. Click an item for its chart.</div>
+    <h2>Watch list<span class="info" title="More info"><b>i</b><span class="tip">Prices from the last 7 days of hourly data. <b>Buy under</b> = the cheapest 20% of hours, <b>post at</b> = the dearest 25% of hours. Margin is after the 5% auction house cut. Click an item for its chart. Click a column heading to sort.</span></span></h2>
     <div class="panel"><table id="watchTable"></table></div>
 
-    <h2>Best shopping times</h2>
-    <div class="note">How far below or above its usual price each tracked item sits, averaged across all of them. Green = cheaper. Times are your local time. Gets more reliable as weeks of data build up.</div>
+    <h2>Best shopping times<span class="info" title="More info"><b>i</b><span class="tip">How far below or above its usual price each tracked item sits, averaged across all of them. Green = cheaper. Times are your local time. Gets more reliable as weeks of data build up.</span></span></h2>
     <div class="grid2">
       <div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="shopHour"></div></div>
       <div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="shopDay"></div></div>
     </div>
-    <div class="panel" style="margin-top:14px"><div class="note" style="margin-top:0">Day × hour (number in a cell = how many tracked items are at least 3% below their usual price then)</div><div class="heat" id="shopHeat"></div></div>
+    <div class="panel" style="margin-top:14px"><div class="note" style="margin-top:0">Day × hour<span class="info" title="More info"><b>i</b><span class="tip">Each cell is an hour of the week. Green = items are usually cheaper then. The number = how many tracked items are at least 3% below their usual price at that time.</span></span></div><div class="heat" id="shopHeat"></div></div>
   </section>
 
   <section class="tab" id="tab-item">
@@ -124,7 +128,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
   </section>
 
   <section class="tab" id="tab-trades">
-    <h2>Your trades</h2>
+    <h2>Your trades<span class="info" title="More info"><b>i</b><span class="tip" id="tradesInfo"></span></span></h2>
     <div class="note" id="tradesNote"></div>
     <div class="panel"><table id="tradeSummary"></table></div>
     <h2>Trade log</h2>
@@ -132,7 +136,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
   </section>
 
   <section class="tab" id="tab-inventory">
-    <h2>Inventory</h2>
+    <h2>Inventory<span class="info" title="More info"><b>i</b><span class="tip" id="invInfo"></span></span></h2>
     <div class="note" id="invNote"></div>
     <div class="toolbar">
       <select id="invChar"></select>
@@ -148,8 +152,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
     <h2>Find any item</h2>
     <div class="toolbar"><input type="search" id="search" placeholder="Search item name or ID (e.g. black lotus, 13463)"></div>
     <div class="panel results"><table id="searchResults"></table></div>
-    <h2>Deals right now</h2>
-    <div class="note">Items that sell well (at least 20 a day, sale rate 30%+) whose cheapest listing is at least 20% under their 14-day typical price. Check the chart before buying: a falling item may keep falling.</div>
+    <h2>Deals right now<span class="info" title="More info"><b>i</b><span class="tip">Items that sell well (at least 20 a day, sale rate 30%+) whose cheapest listing is at least 20% under their 14-day typical price. Check the chart before buying: a falling item may keep falling.</span></span></h2>
     <div class="panel results"><table id="deals"></table></div>
     <h2>Biggest moves in 24 hours</h2>
     <div class="grid2">
@@ -159,8 +162,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
   </section>
 
   <section class="tab" id="tab-alerts">
-    <h2>Price targets</h2>
-    <div class="note" id="alSource"></div>
+    <h2>Price targets<span class="info" title="More info"><b>i</b><span class="tip" id="alSource"></span></span></h2>
     <div class="panel"><table id="alTargets"></table>
       <div class="toolbar" style="margin:12px 0 0">
         <input type="text" id="alItem" list="alItemList" placeholder="Item name or ID" style="min-width:280px">
@@ -172,14 +174,13 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       </div>
     </div>
 
-    <h2>Holdings alerts</h2>
-    <div class="note">From your TSM buys: an alert when the cheapest listing reaches break-even, and another at +20% (after the 5% cut).</div>
+    <h2>Holdings alerts<span class="info" title="More info"><b>i</b><span class="tip">From your TSM buys: an alert when the cheapest listing reaches your break-even, and another at +20% profit (both after the 5% cut).</span></span></h2>
     <div class="panel">
       <label><input type="checkbox" id="alHold"> Alert me about my holdings</label>
       <table id="alHoldTable" style="margin-top:10px"></table>
     </div>
 
-    <h2>Deal alerts</h2>
+    <h2>Deal alerts<span class="info" title="More info"><b>i</b><span class="tip">An alert when a well-selling item is far under its 14-day typical price. Items that have been sliding for several days are skipped, as they tend to keep falling. The line under the settings shows how many items would count right now.</span></span></h2>
     <div class="panel">
       <label><input type="checkbox" id="alDeals"> Alert me about big deals on any item</label>
       <div class="toolbar" style="margin-top:10px">
@@ -191,27 +192,25 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <div class="note" id="alDealPreview" style="margin-bottom:0"></div>
     </div>
 
-    <h2>Delivery</h2>
+    <h2>Delivery<span class="info" title="More info"><b>i</b><span class="tip">Alerts go to the free ntfy app on your phone: subscribe to this exact topic there, and keep it private (anyone who knows it can read your alerts). Quiet hours deliver alerts without sound, e.g. 23-7.<br><br>Alerts are checked at every hourly update, even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</span></span></h2>
     <div class="panel">
       <div class="toolbar">
         <span>ntfy topic</span><input type="text" id="alTopic" style="width:240px">
         <span>Quiet hours (no sound)</span><input type="text" id="alQuiet" placeholder="e.g. 23-7" style="width:90px">
       </div>
-      <div class="note" style="margin-bottom:0">In the ntfy app on your phone, subscribe to this exact topic. Keep it private.</div>
     </div>
 
     <div class="toolbar" style="margin-top:16px">
       <button class="btn" id="alSave" style="background:#2b4a32;border-color:#3d6b47;padding:8px 16px">Save alerts</button>
       <span id="alSaveMsg" class="note" style="margin:0"></span>
     </div>
-    <div class="note">Alerts are checked at every hourly update (as soon as each hour's prices are published, usually :30–:40 past), even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</div>
 
     <h2>Recent alerts</h2>
     <div class="panel"><table id="alLog"></table></div>
   </section>
 
   <section class="tab" id="tab-settings">
-    <h2>Auction house</h2>
+    <h2>Auction house<span class="info" title="More info"><b>i</b><span class="tip">Your saved price history is for the current house. Switching houses mixes the new house's prices into the same history.</span></span></h2>
     <div class="panel">
       <div class="toolbar" style="margin:0">
         <select id="stRegion"><option value="us">US</option><option value="eu">EU</option></select>
@@ -220,27 +219,24 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
         <button class="btn" id="stHouseSave">Save house</button>
         <span class="note" id="stHouseMsg" style="margin:0"></span>
       </div>
-      <div class="note" style="margin-bottom:0">Your saved price history is for the current house. Switching houses mixes the new house's prices into the same history.</div>
     </div>
 
-    <h2>Your WoW folder (for TSM trades)</h2>
+    <h2>Your WoW folder (for TSM trades)<span class="info" title="More info"><b>i</b><span class="tip">The SavedVariables folder, e.g. C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account\GIMSUP\SavedVariables. WoW writes TSM's file on /reload, logout or exit.</span></span></h2>
     <div class="panel">
       <div id="stSvNow"></div>
       <div class="toolbar" style="margin:10px 0 0">
         <button class="btn" id="stSvPick">Choose folder…</button>
         <button class="btn" id="stSvAuto">Find automatically</button>
       </div>
-      <div class="note" style="margin-bottom:0">The SavedVariables folder, e.g. C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account\GIMSUP\SavedVariables. WoW writes TSM's file on /reload, logout or exit.</div>
     </div>
 
-    <h2>Tracked items (hourly history)</h2>
+    <h2>Tracked items (hourly history)<span class="info" title="More info"><b>i</b><span class="tip">Tracked items get a price point every hour and appear on the Watch list. New items get their last 7 days of hourly prices straight away. You can also use "Track hourly" on any item page.</span></span></h2>
     <div class="panel">
       <table id="stTracked"></table>
       <div class="toolbar" style="margin:12px 0 0">
         <input type="text" id="stAddItem" list="alItemList" placeholder="Item name or ID" style="min-width:300px">
         <button class="btn" id="stAddBtn">Track this item</button>
       </div>
-      <div class="note" style="margin-bottom:0">New items get their last 7 days of hourly prices straight away. You can also use "Track hourly" on any item page.</div>
     </div>
 
     <h2>App</h2>
@@ -437,6 +433,10 @@ const nameOf = id => (CAT.get(id)||{}).name || (T.names||{})[id] || ('Item '+id)
 const qOf = id => { const c=CAT.get(id); return c&&c.q!=null?c.q:1; };
 const umbralUrl = id => 'https://umbralmarket.com/forever/item/'+id;
 function nameHtml(id){ return `<a class="iname q${qOf(id)}" href="#" data-item="${id}" title="Open ${esc(nameOf(id))}">${esc(nameOf(id))}</a>`; }
+// info icons: click to open the description bubble, click anywhere else to close
+document.addEventListener('click', e=>{ const t=e.target.closest && e.target.closest('.info'); const inTip=e.target.closest && e.target.closest('.info .tip');
+  document.querySelectorAll('.info.open').forEach(x=>{ if(x!==t) x.classList.remove('open'); });
+  if(t && !inTip){ e.stopPropagation(); t.classList.toggle('open'); } }, true);
 // item names anywhere open that item's page in the app
 document.addEventListener('click', e=>{ const a=e.target.closest && e.target.closest('a.iname'); if(!a) return; e.preventDefault(); e.stopPropagation(); openItem(+a.dataset.item); }, true);
 
@@ -709,7 +709,7 @@ function renderItem(){
   body+='<div class="cards">'+cards.map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="sub">${c[2]||''}</div></div>`).join('')+'</div>';
   body+=`<div class="panel"><div class="chart" id="mainChart"></div><div class="legend"><span><i style="background:#61afef"></i>cheapest listing</span><span><i style="background:#8a919d"></i>median listing</span>${markers.length?'<span>▲ your buys ▼ your sales ● your Auctionator scans</span>':''}<span>${daily?'daily data (not on your tracked list)':'hourly data'}</span></div></div>`;
   if(tracked){
-    body+='<h2>When is it cheapest?</h2><div class="note">Price compared with its own 7-day average at that time (green = cheaper). Last 4 weeks, your local time.</div>';
+    body+='<h2>When is it cheapest?<span class="info" title="More info"><b>i</b><span class="tip">Price compared with its own 7-day average at that time (green = cheaper). Based on the last 4 weeks, your local time.</span></span></h2>';
     body+='<div class="grid2"><div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="itHour"></div></div><div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="itDay"></div></div></div>';
     body+='<div class="panel" style="margin-top:14px"><div class="heat" id="itHeat"></div></div>';
   }
@@ -755,9 +755,10 @@ function renderTrades(){
   const note=[];
   if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
   else if(!TRADES.length) note.push('No TSM accounting records found yet.');
-  note.push('From TradeSkillMaster: sales and expiries appear only after you open the mail. Profit is after the 5% cut, matching sales to your earliest unsold buys. Sales with no recorded buy (e.g. before TSM was enabled) show no profit.');
-  if(tsmRealms.size>1) note.push('Includes TSM data for: '+[...tsmRealms].map(esc).join(', ')+'.');
-  $('#tradesNote').innerHTML=note.join(' ');
+  const info=['From TradeSkillMaster: sales and expiries appear only after you open the mail, and WoW saves them on /reload, logout or exit.','Profit is after the 5% AH cut, matching each sale to your earliest unsold buys of that item. Sales with no recorded buy (e.g. before TSM was enabled, or your own loot) show no profit.'];
+  if(tsmRealms.size>1) info.push('Includes TSM data for: '+[...tsmRealms].map(esc).join(', ')+'.');
+  $('#tradesInfo').innerHTML=info.join('<br><br>');
+  $('#tradesNote').innerHTML=note.join(' '); $('#tradesNote').style.display=note.length?'':'none';
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))];
   let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num">Profit</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
   let total=0, anyMatched=false;
@@ -846,7 +847,7 @@ function alLoad(){
 function alDirtyMsg(){ alDirty=true; $('#alSaveMsg').innerHTML='<span style="color:var(--gold)">Unsaved changes</span>'; }
 function renderAlerts(){
   if(!AL) alLoad();
-  $('#alSource').innerHTML='Showing '+esc(AL.src)+'. "Now" is the cheapest listing in the latest scan.';
+  $('#alSource').innerHTML='Get a phone alert when an item\'s cheapest listing goes below (or above) your price. Each target alerts once, then again only after the price has moved away and come back.<br><br>"Now" is the cheapest listing in the latest scan.';
   // targets table
   let h='<thead><tr><th>Item</th><th>Alert when</th><th class="num">Target</th><th class="num">Now</th><th>Status</th><th>Note</th><th></th></tr></thead><tbody>';
   if(!AL.targets.length) h+='<tr><td colspan="7" class="empty" style="padding:16px">No targets yet. Add one below, or use "Add alert" on any item page.</td></tr>';
@@ -938,11 +939,13 @@ function renderInventory(){
   if(!sel.dataset.ready){ sel.innerHTML='<option value="">All characters</option>'+owners.map(o=>`<option value="${esc(o)}">${esc(o.split(' - ')[0])}${o.includes(' - ')?' <span>('+esc(o.split(' - ').slice(1).join(' - '))+')</span>':''}</option>`).join('');
     sel.dataset.ready='1'; sel.onchange=renderInventory; $('#invPriced').onchange=renderInventory; $('#invStarter').onchange=renderInventory; $('#invSearch').oninput=renderInventory; }
   const who=sel.value, hideStarter=$('#invStarter').checked, onlyPriced=$('#invPriced').checked, q=$('#invSearch').value.trim().toLowerCase();
+  $('#invInfo').innerHTML='From TradeSkillMaster'+(tsmFileTime?', as of '+ago(tsmFileTime):'')+'.<br><br>Bags update whenever WoW saves (on /reload, logout or exit); bank and mail only after you\'ve opened them.<br><br><b>Value</b> = cheapest AH listing now × quantity, after the 5% cut.';
   if(!inv.length){
+    $('#invNote').style.display='';
     $('#invNote').innerHTML = T.settings.sv ? 'No inventory found in your TradeSkillMaster file yet. Log in to WoW on this PC, open your bags, bank and mailbox once, then /reload. It shows up at the next update (or click Update now).' : 'Your WoW folder isn\'t set, so your inventory can\'t be read. Set it in Settings.';
     $('#invCards').innerHTML=''; $('#invTable').innerHTML=''; return;
   }
-  $('#invNote').innerHTML='From TradeSkillMaster'+(tsmFileTime?', as of '+ago(tsmFileTime):'')+'. Bags update whenever WoW saves (on /reload, logout or exit); bank and mail only after you\'ve opened them. Value = cheapest AH listing now × quantity, after the 5% cut.';
+  $('#invNote').style.display='none';
   const rows=new Map(); const W=['bag','bank','reagentBank','mail','auction'];
   for(const part of inv){ if(who && part.owner!==who) continue;
     for(const [id,qty] of Object.entries(part.items)){ const k=+id; if(hideStarter && STARTER_ITEMS.has(k)) continue; let r=rows.get(k); if(!r){ r={id:k,bag:0,bank:0,reagentBank:0,mail:0,auction:0,owners:new Set()}; rows.set(k,r);} r[part.where]=(r[part.where]||0)+qty; r.owners.add(part.owner.split(' - ')[0]); } }
