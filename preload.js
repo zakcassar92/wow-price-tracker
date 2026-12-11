@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld('api', {
   updateState: () => ipcRenderer.invoke('update-state'),
   onUpdateState: fn => ipcRenderer.on('update-state', (e, s) => fn(s)),
   onStatus: fn => ipcRenderer.on('status', (e, s) => fn(s)),
-  onUpdated: fn => ipcRenderer.on('updated', (e, r) => fn(r))
+  onUpdated: fn => ipcRenderer.on('updated', (e, r) => fn(r)),
+  onOpenItem: fn => ipcRenderer.on('open-item', (e, id) => fn(id))
 });

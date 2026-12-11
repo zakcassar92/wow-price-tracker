@@ -198,11 +198,12 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <div class="note" id="alDealPreview" style="margin-bottom:0"></div>
     </div>
 
-    <h2>Delivery<span class="info" title="More info"><b>i</b><span class="tip">Alerts go to the free ntfy app on your phone: subscribe to this exact topic there, and keep it private (anyone who knows it can read your alerts). Quiet hours deliver alerts without sound, e.g. 23-7.<br><br>Alerts are checked at every hourly update, even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</span></span></h2>
+    <h2>Delivery<span class="info" title="More info"><b>i</b><span class="tip">Alerts go to the free ntfy app on your phone: subscribe to this exact topic there, and keep it private (anyone who knows it can read your alerts). <b>Quiet hours</b> (24h clock) deliver alerts without sound on both your PC and phone. Leave it blank for 10pm–7am (22-7), or type off to always use sound.<br><br><b>Also show alerts on this PC</b> pops them up as Windows notifications; click one to open that item.<br><br>Alerts are checked at every hourly update, even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</span></span></h2>
     <div class="panel">
       <div class="toolbar">
         <span>ntfy topic</span><input type="text" id="alTopic" style="width:240px">
-        <span>Quiet hours (no sound)</span><input type="text" id="alQuiet" placeholder="e.g. 23-7" style="width:90px">
+        <span>Quiet hours (no sound)</span><input type="text" id="alQuiet" placeholder="22-7" style="width:90px">
+        <label><input type="checkbox" id="alDesk"> Also show alerts on this PC</label>
       </div>
     </div>
 
@@ -252,7 +253,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
         <span>Daily history shown</span>
         <select id="stDays"><option>21</option><option>35</option><option>60</option><option>90</option></select>
         <span>days</span>
-        <button class="btn" id="stTest">Send a test alert to my phone</button>
+        <button class="btn" id="stTest">Send a test alert</button>
         <button class="btn" id="stFolder">Open data folder</button>
       </div>
       <div class="toolbar" style="margin:10px 0 0"><button class="btn" id="stUpd">Check for app updates</button><span class="note" id="stUpdMsg" style="margin:0"></span></div>
@@ -830,7 +831,7 @@ function parseMoneyTxt(t){
   m=t.match(/^(?:(\d+)g)?(?:(\d+)s)?(?:(\d+)c)?$/); if(m && (m[1]||m[2]||m[3])) return (+(m[1]||0))*10000+(+(m[2]||0))*100+(+(m[3]||0));
   if(/^\d+$/.test(t)) return +t; return null;
 }
-const AL_DEFAULT={ntfy_topic:'',ntfy_server:'https://ntfy.sh',quiet_hours:'',holdings:'on',deals:'on',deal_discount:'30',deal_min_sold_per_day:'150',deal_min_sale_rate:'50',deal_min_price:'10s'};
+const AL_DEFAULT={ntfy_topic:'',ntfy_server:'https://ntfy.sh',quiet_hours:'',desktop_alerts:'on',holdings:'on',deals:'on',deal_discount:'30',deal_min_sold_per_day:'150',deal_min_sale_rate:'50',deal_min_price:'10s'};
 function parseAlerts(text){
   const cfg=Object.assign({},AL_DEFAULT), targets=[], extra=[];
   for(const raw of String(text||'').split(/\r?\n/)){
@@ -847,7 +848,8 @@ function buildAlerts(a){
   L.push('# WoW Price Tracker - phone alerts (checked every hourly run)','# Edited from the dashboard\'s Alerts tab ('+new Date().toLocaleString()+'). You can also edit this file in Notepad.',
     '# Alerts go to the free "ntfy" app on your phone. In the app tap +, enter the topic below, and Subscribe.','# Keep the topic private: anyone who knows it can read your alerts.',
     'ntfy_topic = '+c.ntfy_topic.trim(),'ntfy_server = '+(c.ntfy_server||'https://ntfy.sh'),'',
-    '# Quiet hours (24h clock): alerts still arrive, but without sound. Example: quiet_hours = 23-7','quiet_hours = '+(c.quiet_hours||'').trim(),'',
+    '# Quiet hours (24h clock): alerts still arrive, but without sound on the PC or phone. Blank = 22-7; "off" = never quiet','quiet_hours = '+(c.quiet_hours||'').trim(),'',
+    '# Show alerts as Windows notifications on this PC too (on/off)','desktop_alerts = '+(c.desktop_alerts||'on'),'',
     '# ---- Your price targets ----','# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note','# Prices like 0.50g, 1.2g, 50s or 1g20s.');
   for(const t of a.targets){ const name=nameOf(t.id); const note=(t.note||name).replace(/[\r\n#]/g,' '); L.push(`${t.id} ${t.dir} ${moneyTxt(t.price).replace(/[ ,]/g,'')}`.padEnd(26)+'# '+note); }
   L.push('','# ---- Your holdings (from TradeSkillMaster) ----','# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).','holdings = '+c.holdings,'',
@@ -891,7 +893,7 @@ function renderAlerts(){
   const c=AL.cfg;
   $('#alHold').checked=c.holdings==='on'; $('#alDeals').checked=c.deals==='on';
   $('#alDisc').value=c.deal_discount; $('#alSpd').value=c.deal_min_sold_per_day; $('#alSr').value=c.deal_min_sale_rate; $('#alMinP').value=c.deal_min_price;
-  $('#alTopic').value=c.ntfy_topic; $('#alQuiet').value=c.quiet_hours;
+  $('#alTopic').value=c.ntfy_topic; $('#alQuiet').value=c.quiet_hours; $('#alDesk').checked=c.desktop_alerts!=='off';
   // holdings preview
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys').map(t=>t.id))].map(id=>({id,h:holdings(id)})).filter(x=>x.h.holdQ>0);
   let hh='<thead><tr><th>Item</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20%</th><th class="num">Now</th><th>Status</th></tr></thead><tbody>';
@@ -921,7 +923,7 @@ function alBindStatic(){
   const set=(id,k,fn)=>{ $(id).onchange=()=>{ AL.cfg[k]=fn($(id)); alDirtyMsg(); if(k.startsWith('deal')) alDealPreview(); }; };
   set('#alHold','holdings',e=>e.checked?'on':'off'); set('#alDeals','deals',e=>e.checked?'on':'off');
   set('#alDisc','deal_discount',e=>e.value.trim()); set('#alSpd','deal_min_sold_per_day',e=>e.value.trim()); set('#alSr','deal_min_sale_rate',e=>e.value.trim()); set('#alMinP','deal_min_price',e=>e.value.trim());
-  set('#alTopic','ntfy_topic',e=>e.value.trim()); set('#alQuiet','quiet_hours',e=>e.value.trim());
+  set('#alTopic','ntfy_topic',e=>e.value.trim()); set('#alQuiet','quiet_hours',e=>e.value.trim()); set('#alDesk','desktop_alerts',e=>e.checked?'on':'off');
   $('#alAdd').onclick=()=>{
     const v=$('#alItem').value.trim(); let id=null; const m=v.match(/\((\d+)\)\s*$/)||v.match(/^(\d+)$/);
     if(m) id=+m[1]; else { const lc=v.toLowerCase(); for(const c of CAT.values()) if(c.name.toLowerCase()===lc){ id=c.id; break; } }
@@ -1004,6 +1006,7 @@ let manualUpdate=false;
 function setUpdating(on){ const b=$('#updBtn'); b.disabled=on; b.innerHTML= on ? 'Updating…' : '&#x27F3; Update now'; }
 $('#updBtn').onclick=async()=>{ if(typeof alDirty!=='undefined' && alDirty){ toast('Save your alert changes first'); return; } manualUpdate=true; setUpdating(true); await window.api.updateNow(); };
 window.api.onStatus(s=>{ if(s.running) setUpdating(true); });
+window.api.onOpenItem(id=>openItem(id));
 window.api.onUpdated(r=>{
   if(manualUpdate || !(typeof alDirty!=='undefined' && alDirty)){ if(r && !r.ok && manualUpdate){ setUpdating(false); toast('Update had a problem: '+(r.errors||[]).join('; ')+' (see Settings → Activity log)'); manualUpdate=false; return; } location.reload(); return; }
   setUpdating(false); $('#status').insertAdjacentHTML('beforeend','<span style="color:var(--green)">New prices are in. Save your alerts, then click Update now or press F5.</span>');
@@ -1046,7 +1049,7 @@ function renderSettings(){
   $('#stStartup').onchange=async()=>{ const v=await window.api.setStartup($('#stStartup').checked); $('#stStartup').checked=v; toast(v?'Starts with Windows':'Won\'t start with Windows'); };
   $('#stDays').value=String(st.dashboardDays||'35');
   $('#stDays').onchange=async()=>{ await window.api.saveSettings({DashboardDays:$('#stDays').value}); location.reload(); };
-  $('#stTest').onclick=async()=>{ $('#stTest').disabled=true; const r=await window.api.testAlert(); $('#stTest').disabled=false; toast(r.ok?'Test alert sent: check your phone':'Could not send: '+r.error); };
+  $('#stTest').onclick=async()=>{ $('#stTest').disabled=true; const r=await window.api.testAlert(); $('#stTest').disabled=false; toast(r.ok?'Test alert sent: check this PC and your phone':'Could not send: '+r.error); };
   $('#stFolder').onclick=()=>window.api.openFolder();
   const showUpd=st=>{ if(!st) return; $('#stUpdMsg').textContent=(st.message||'')+(st.lastCheck&&!st.checking?' · checked '+ago(st.lastCheck):''); $('#stUpd').disabled=!!st.checking; };
   window.api.updateState().then(showUpd); window.api.onUpdateState(showUpd);

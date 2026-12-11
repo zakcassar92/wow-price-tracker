@@ -23,6 +23,7 @@ class Collector {
     this.scanDir = path.join(this.data, 'house_scans');
     this.logFile = path.join(this.data, 'log.txt');
     this.onLog = opts.onLog || (() => {});
+    this.onDesktop = opts.onDesktop || null;   // (title, body, itemId, silent) -> Windows notification
     this.running = null;
     for (const d of [this.base, this.data, this.trackDir, this.dailyDir, this.scanDir]) fs.mkdirSync(d, { recursive: true });
     this.ensureUserFiles();
@@ -368,8 +369,11 @@ class Collector {
     }
     return cfg;
   }
+  // quiet hours: no sound on the PC or phone. Blank = 22-7 (10pm to 7am); "off" = never quiet
   quiet(cfg) {
-    const m = String(cfg.quiet_hours || '').match(/^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/); if (!m) return false;
+    const q = String(cfg.quiet_hours == null ? '' : cfg.quiet_hours).trim();
+    if (/^off$/i.test(q)) return false;
+    const m = (q || '22-7').match(/^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/); if (!m) return false;
     const a = +m[1], b = +m[2], h = new Date().getHours();
     return a <= b ? (h >= a && h < b) : (h >= a || h < b);
   }
@@ -384,13 +388,16 @@ class Collector {
   }
   async testAlert() {
     const cfg = this.alertConfig();
-    await this.sendNtfy(cfg, 'WoW Price Tracker test', `Alerts are working. ${cfg.targets.length} price targets set.`, 'https://umbralmarket.com/forever', 'white_check_mark');
+    const body = `Alerts are working. ${cfg.targets.length} price targets set.`;
+    if (cfg.desktop_alerts !== 'off' && this.onDesktop) this.onDesktop('WoW Price Tracker test', body, null, this.quiet(cfg));
+    if (String(cfg.ntfy_topic || '').trim()) await this.sendNtfy(cfg, 'WoW Price Tracker test', body, 'https://umbralmarket.com/forever', 'white_check_mark');
   }
 
   async checkAlerts(cat, S) {
     const cfg = this.alertConfig();
     for (const e of cfg.errors) this.log('alerts: line not understood: ' + e);
-    if (!String(cfg.ntfy_topic || '').trim()) { this.log('alerts: off (no ntfy topic)'); return; }
+    const phone = !!String(cfg.ntfy_topic || '').trim(), desktop = cfg.desktop_alerts !== 'off' && !!this.onDesktop;
+    if (!phone && !desktop) { this.log('alerts: off (no ntfy topic and PC alerts off)'); return; }
     const stateFile = path.join(this.data, 'alert_state.txt');
     const state = new Map();
     for (const l of this.read(stateFile).split(/\r?\n/)) { const p = l.split('\t'); if (p.length >= 2) state.set(p[0], Number(p[1])); }
@@ -461,8 +468,15 @@ class Collector {
 
     let sent = 0;
     for (const m of send) {
+      let ok = false;
+      if (desktop) { try { this.onDesktop(m[0], m[1], (String(m[2]).match(/item\/(\d+)/) || [])[1] || null, this.quiet(cfg)); ok = true; } catch (e) { this.log('ERROR showing PC alert: ' + e.message); } }
       try {
-        await this.sendNtfy(cfg, m[0], m[1], m[2], m[3]); sent++;
+        if (phone) await this.sendNtfy(cfg, m[0], m[1], m[2], m[3]);
+        ok = true;
+      } catch (e) { this.log('ERROR sending phone alert: ' + e.message); }
+      try {
+        if (!ok) continue;
+        sent++;
         for (const k of m[4] || []) state.set(k, stamp);
         const d = new Date(), p2 = n => String(n).padStart(2, '0');
         fs.appendFileSync(path.join(this.data, 'alerts_log.txt'), `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}  ${m[0]} | ${m[1].replace(/\n/g, ' / ')}\r\n`);

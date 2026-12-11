@@ -110,6 +110,27 @@ function scheduleNext() {
 }
 function catchUp() { if (Date.now() / 1000 - lastRun() > 50 * 60) runNow('catch-up'); }
 
+// ---------- alerts on this PC (Windows notifications) ----------
+const keepNotes = new Set();   // keep references so click handlers survive garbage collection
+function showDesktopAlert(title, body, itemId, silent) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, silent: !!silent, icon: asset('icon.png') });
+  keepNotes.add(n);
+  n.on('click', () => { showWindow(); if (itemId) setTimeout(() => send('open-item', Number(itemId)), 400); });
+  n.on('close', () => keepNotes.delete(n));
+  setTimeout(() => keepNotes.delete(n), 6 * 3600 * 1000);
+  n.show();
+}
+// Windows only shows an app's notifications if its Start menu shortcut carries the app's ID
+function ensureStartMenuShortcut() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', APP_NAME + '.lnk');
+    const opts = { target: process.execPath, appUserModelId: 'com.wowpricetracker.app', description: APP_NAME, icon: process.execPath, iconIndex: 0 };
+    shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'update' : 'create', opts);
+  } catch (e) { collector && collector.log('could not update the Start menu shortcut: ' + e.message); }
+}
+
 // ---------- the old PowerShell version ----------
 function removeOldVersion() {
   // checked at every start: the old PowerShell version's hourly task would send duplicate alerts
@@ -157,7 +178,8 @@ app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', e => { /* stay in the tray */ });
 
 app.whenReady().then(() => {
-  collector = new Collector({ baseDir: app.getPath('userData'), defaultsDir: path.join(__dirname, 'defaults'), version: app.getVersion() });
+  collector = new Collector({ baseDir: app.getPath('userData'), defaultsDir: path.join(__dirname, 'defaults'), version: app.getVersion(), onDesktop: showDesktopAlert });
+  ensureStartMenuShortcut();
   const imported = collector.importOld();
   removeOldVersion();
   // first launch: start with Windows (can be turned off in Settings)

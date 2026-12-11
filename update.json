@@ -1,20 +1,20 @@
 {
-  "version": "2.1.9",
+  "version": "2.2.0",
   "runtime": "33.4.11",
   "ref": "main",
-  "published": "2026-12-11T21:13:09.712Z",
+  "published": "2026-12-11T21:23:58.389Z",
   "files": [
     {
       "path": "main.js",
-      "sha256": "c7927bd7660ac27cbe87b15813d93ea9f8d9222cb1ce978698a1f1676848832a"
+      "sha256": "0b6b8eac85f0cd04e74d8ee563e79516d9bd730fd71abaa0ebf81063730d6abc"
     },
     {
       "path": "preload.js",
-      "sha256": "0653867ef269f6370995311e07553790745c41096202e9e81d9bd61f5d336b8d"
+      "sha256": "b0b88f162d992378864087d2a7559efcc1493384b9645b65ead09adc967474cb"
     },
     {
       "path": "collector.js",
-      "sha256": "8ce17a2e8ae930260ac9a2067a1e397f376ebf4cfb36131ab29282992c954bbd"
+      "sha256": "8785ca61c3fcf866afc645da355e1013dae71b52d75ee366641a91091a1455b2"
     },
     {
       "path": "updater.js",
@@ -22,11 +22,11 @@
     },
     {
       "path": "package.json",
-      "sha256": "bd6e8891502edbae40a63d84134d7354ad03288656928c79c4e0e37efae7aa27"
+      "sha256": "be845bab8e6552f112f01ac7e6de14fe0f6b8ffddc99ab3ae9ea8ca7a334c24b"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "c31ae4467e1950af698e76f465b0dece5dee3428c30590393896b91f5b6e8fc6"
+      "sha256": "6cd24e6f9d69f50dbc77ebb9c662c14e43e74fb76c78284a80e8ab0ea5fc0601"
     },
     {
       "path": "assets/icon.png",
