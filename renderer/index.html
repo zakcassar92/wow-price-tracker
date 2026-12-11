@@ -151,7 +151,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
         <input type="text" id="alItem" list="alItemList" placeholder="Item name or ID" style="min-width:280px">
         <datalist id="alItemList"></datalist>
         <select id="alDir"><option value="below">below</option><option value="above">above</option></select>
-        <input type="text" id="alPrice" placeholder="e.g. 50s or 1g20s" style="width:140px">
+        <input type="text" id="alPrice" placeholder="e.g. 0.50g or 1.2g" style="width:140px">
         <input type="text" id="alNote" placeholder="note (optional)" style="width:200px">
         <button class="btn" id="alAdd">Add target</button>
       </div>
@@ -301,22 +301,20 @@ if(!T.catalog){
 }
 
 // ---------- formatting ----------
-function money(c, short){
-  if(c==null || !isFinite(c)) return '<span style="color:var(--faint)">–</span>';
-  c = Math.round(c); const neg = c<0; c = Math.abs(c);
-  const G = Math.floor(c/10000), S = Math.floor((c%10000)/100), C = c%100;
-  let h;
-  if(G>0) h = `<span class="g">${G.toLocaleString()}g</span> <span class="s">${String(S).padStart(2,'0')}s</span>` + (!short && G<10 ? ` <span class="c">${String(C).padStart(2,'0')}c</span>` : '');
-  else if(S>0) h = `<span class="s">${S}s</span> <span class="c">${String(C).padStart(2,'0')}c</span>`;
-  else h = `<span class="c">${C}c</span>`;
-  return (neg?'−':'') + h;
-}
-function moneyTxt(c){
-  if(c==null||!isFinite(c)) return '–';
+// gold as a decimal: 1g 51s 55c -> 1.52g, 35g 20s -> 35.2g, 434g -> 434g, under 1s -> 45c
+function goldTxt(c){
+  if(c==null||!isFinite(c)) return null;
   c=Math.round(c); const neg=c<0; c=Math.abs(c);
-  const G=Math.floor(c/10000), S=Math.floor((c%10000)/100), C=c%100;
-  return (neg?'-':'') + (G? `${G}g ${String(S).padStart(2,'0')}s`+(G<10?` ${String(C).padStart(2,'0')}c`:'') : S? `${S}s ${String(C).padStart(2,'0')}c` : `${C}c`);
+  let t;
+  if(c<100) t=c+'c';
+  else { const v=c/10000; t=(v>=100? Math.round(v).toLocaleString() : v>=10? v.toFixed(1) : v.toFixed(2))+'g'; }
+  return {neg, t, copper:c<100};
 }
+function money(c){
+  const g=goldTxt(c); if(!g) return '<span style="color:var(--faint)">–</span>';
+  return (g.neg?'−':'')+`<span class="${g.copper?'c':'g'}">${g.t}</span>`;
+}
+function moneyTxt(c){ const g=goldTxt(c); return g? (g.neg?'-':'')+g.t : '–'; }
 function pct(x, digits){ if(x==null||!isFinite(x)) return '–'; const v=(x*100).toFixed(digits==null?0:digits); return (x>0?'+':'')+v+'%'; }
 function num(x){ if(x==null||!isFinite(x)) return '–'; return Math.round(x).toLocaleString(); }
 function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
@@ -774,7 +772,7 @@ function renderMarket(){
 
 // ---------- alerts tab ----------
 function parseMoneyTxt(t){
-  if(t==null) return null; t=String(t).trim().toLowerCase().replace(/\s+/g,''); if(!t) return null;
+  if(t==null) return null; t=String(t).trim().toLowerCase().replace(/[\s,]+/g,''); if(!t) return null;
   let m=t.match(/^(\d+(?:\.\d+)?)g$/); if(m) return Math.round(parseFloat(m[1])*10000);
   m=t.match(/^(?:(\d+)g)?(?:(\d+)s)?(?:(\d+)c)?$/); if(m && (m[1]||m[2]||m[3])) return (+(m[1]||0))*10000+(+(m[2]||0))*100+(+(m[3]||0));
   if(/^\d+$/.test(t)) return +t; return null;
@@ -797,8 +795,8 @@ function buildAlerts(a){
     '# Alerts go to the free "ntfy" app on your phone. In the app tap +, enter the topic below, and Subscribe.','# Keep the topic private: anyone who knows it can read your alerts.',
     'ntfy_topic = '+c.ntfy_topic.trim(),'ntfy_server = '+(c.ntfy_server||'https://ntfy.sh'),'',
     '# Quiet hours (24h clock): alerts still arrive, but without sound. Example: quiet_hours = 23-7','quiet_hours = '+(c.quiet_hours||'').trim(),'',
-    '# ---- Your price targets ----','# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note','# Prices like 50s, 1g20s, 1g 20s 5c, 1.5g.');
-  for(const t of a.targets){ const name=nameOf(t.id); const note=(t.note||name).replace(/[\r\n#]/g,' '); L.push(`${t.id} ${t.dir} ${moneyTxt(t.price).replace(/ /g,'')}`.padEnd(26)+'# '+note); }
+    '# ---- Your price targets ----','# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note','# Prices like 0.50g, 1.2g, 50s or 1g20s.');
+  for(const t of a.targets){ const name=nameOf(t.id); const note=(t.note||name).replace(/[\r\n#]/g,' '); L.push(`${t.id} ${t.dir} ${moneyTxt(t.price).replace(/[ ,]/g,'')}`.padEnd(26)+'# '+note); }
   L.push('','# ---- Your holdings (from TradeSkillMaster) ----','# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).','holdings = '+c.holdings,'',
     '# ---- Big deals on any item ----','# Items already sliding for several days are skipped (they tend to keep falling).',
     'deals = '+c.deals,'deal_discount = '+c.deal_discount+'            # % under the 14-day typical price','deal_min_sold_per_day = '+c.deal_min_sold_per_day,
@@ -875,7 +873,7 @@ function alBindStatic(){
     const v=$('#alItem').value.trim(); let id=null; const m=v.match(/\((\d+)\)\s*$/)||v.match(/^(\d+)$/);
     if(m) id=+m[1]; else { const lc=v.toLowerCase(); for(const c of CAT.values()) if(c.name.toLowerCase()===lc){ id=c.id; break; } }
     const p=parseMoneyTxt($('#alPrice').value);
-    if(!id){ toast('Pick an item from the list (name or ID)'); return; } if(p==null){ toast('Price not understood: try 50s, 1g20s or 1.5g'); return; }
+    if(!id){ toast('Pick an item from the list (name or ID)'); return; } if(p==null){ toast('Price not understood: try 0.50g, 1.2g or 50s'); return; }
     AL.targets.push({id,dir:$('#alDir').value,price:p,note:$('#alNote').value.trim()}); $('#alItem').value=''; $('#alPrice').value=''; $('#alNote').value='';
     alDirtyMsg(); renderAlerts();
   };
@@ -892,7 +890,7 @@ function addAlertFor(id){
   if(!AL) alLoad();
   const st=STATS.get(id); const c=CAT.get(id)||{};
   $('#alItem').value=`${nameOf(id)} (${id})`; $('#alDir').value='below';
-  const p = st&&st.enough ? st.buy : c.minp ? c.minp*0.9 : null; $('#alPrice').value = p? moneyTxt(p).replace(/ /g,'') : '';
+  const p = st&&st.enough ? st.buy : c.minp ? c.minp*0.9 : null; $('#alPrice').value = p? moneyTxt(p).replace(/[ ,]/g,'') : '';
   showTab('alerts'); $('#alPrice').focus(); toast('Check the price, then press Add target and Save');
 }
 

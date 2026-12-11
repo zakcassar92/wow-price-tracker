@@ -317,7 +317,7 @@ class Collector {
 
   // ---------- alerts ----------
   static parseMoney(t) {
-    if (t == null) return null; t = String(t).trim().toLowerCase().replace(/\s+/g, ''); if (!t) return null;
+    if (t == null) return null; t = String(t).trim().toLowerCase().replace(/[\s,]+/g, ''); if (!t) return null;
     let m = t.match(/^(\d+(?:\.\d+)?)g$/); if (m) return Math.round(parseFloat(m[1]) * 10000);
     m = t.match(/^(?:(\d+)g)?(?:(\d+)s)?(?:(\d+)c)?$/); if (m && (m[1] || m[2] || m[3])) return (+(m[1] || 0)) * 10000 + (+(m[2] || 0)) * 100 + (+(m[3] || 0));
     if (/^\d+$/.test(t)) return +t; return null;
