@@ -1,0 +1,52 @@
+{
+  "version": "2.1.0",
+  "runtime": "33.4.11",
+  "ref": "main",
+  "published": "2026-12-11T10:04:03.996Z",
+  "files": [
+    {
+      "path": "main.js",
+      "sha256": "c52cd320dfe87b87ea888ef0f0e045a06bdc9c07d616f260151d45444a0e16ee"
+    },
+    {
+      "path": "preload.js",
+      "sha256": "0653867ef269f6370995311e07553790745c41096202e9e81d9bd61f5d336b8d"
+    },
+    {
+      "path": "collector.js",
+      "sha256": "f4c0e092d601b057a1d32f1a45c3736f17fcf19b00da820c009ac2fc69393ad6"
+    },
+    {
+      "path": "updater.js",
+      "sha256": "b8ec5467d23846221680997c6e878a129729f36c8761e54b5e2a3641d243e062"
+    },
+    {
+      "path": "package.json",
+      "sha256": "d76c0d545889e80fe9e33ff06e5dbfdb17f3dac8d807a5507263d1b92b5badd1"
+    },
+    {
+      "path": "renderer/index.html",
+      "sha256": "60d6a16519a81a9407536a208ad4bd635b68fa16e11344f72019979859619c83"
+    },
+    {
+      "path": "assets/icon.png",
+      "sha256": "86a1a1d3ee7145fb79a3d4c3fa9f870098169bb4a2ca6398868e8c11db1dbe0a"
+    },
+    {
+      "path": "assets/tray.png",
+      "sha256": "8a6c178f3ce0449257a0801d7ea4aae676dcbbd5a8fe298eeba0422033232b6d"
+    },
+    {
+      "path": "defaults/alerts.txt",
+      "sha256": "d00a168b8acf7f6da272efdfb56ce80519c7b0ae779eaa8c08eff694410c53a7"
+    },
+    {
+      "path": "defaults/settings.ini",
+      "sha256": "42971167992eaecebff70660820df23bca1379e9e797af19e8adfd31261d60c8"
+    },
+    {
+      "path": "defaults/tracked_items.txt",
+      "sha256": "281b7e1765dfd6d03d8bfbabd82f9c7c61f2c968babeded3dab778a5b9758e40"
+    }
+  ]
+}

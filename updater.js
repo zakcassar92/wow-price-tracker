@@ -1,14 +1,16 @@
-// WoW Price Tracker - automatic updates from GitHub Releases
-// Checks github.com/zakcassar92/wow-price-tracker for a newer release, downloads the installer,
-// verifies its SHA-256 (listed in the release notes), installs it silently and restarts.
+// WoW Price Tracker - automatic updates from GitHub
+// Every 15 minutes the app reads update.json from github.com/zakcassar92/wow-price-tracker.
+// If it lists a newer version, the app downloads the listed app files, checks each one's SHA-256,
+// copies them over its own program files and restarts. (The Electron runtime itself only changes
+// with a full installer; update.json says when that is needed.)
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
 
 const REPO = 'zakcassar92/wow-price-tracker';
+const RAW = `https://raw.githubusercontent.com/${REPO}`;
 
 function newer(a, b) {   // is version a newer than b?
   const pa = String(a).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -18,50 +20,66 @@ function newer(a, b) {   // is version a newer than b?
 }
 
 class Updater {
-  constructor({ currentVersion, log, beforeInstall, onState }) {
+  constructor({ currentVersion, appDir, runtime, log, beforeInstall, restart, onState }) {
     this.current = currentVersion;
+    this.appDir = appDir;                 // resources\app of the installed program
+    this.runtime = runtime;               // process.versions.electron
     this.log = log || (() => {});
     this.beforeInstall = beforeInstall || (async () => {});
+    this.restart = restart || (() => {});
     this.onState = onState || (() => {});
     this.state = { checking: false, lastCheck: null, latest: null, message: '' };
     this.busy = false;
   }
   set(s) { Object.assign(this.state, s); this.onState(this.state); }
 
+  async get(url, json) {
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+      headers: { 'User-Agent': 'WoW-Price-Tracker/' + this.current, 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(60000)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url.replace(RAW, ''));
+    return json ? r.json() : Buffer.from(await r.arrayBuffer());
+  }
+
   async check(reason) {
     if (this.busy) return this.state;
     this.busy = true;
     this.set({ checking: true, message: 'Checking for updates…' });
     try {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-        headers: { 'User-Agent': 'WoW-Price-Tracker/' + this.current, 'Accept': 'application/vnd.github+json' },
-        signal: AbortSignal.timeout(30000)
-      });
-      if (r.status === 404) { this.set({ message: 'Up to date (no releases published yet)' }); return this.state; }
-      if (!r.ok) throw new Error('GitHub HTTP ' + r.status);
-      const rel = await r.json();
-      const tag = String(rel.tag_name || '').replace(/^v/, '');
-      this.set({ latest: tag });
-      if (!newer(tag, this.current)) { this.set({ message: 'Up to date (version ' + this.current + ')' }); return this.state; }
-      const asset = (rel.assets || []).find(a => /\.exe$/i.test(a.name));
-      const sha = (String(rel.body || '').match(/sha256[:\s]+([a-f0-9]{64})/i) || [])[1];
-      if (!asset || !sha) throw new Error('release ' + tag + ' has no installer or checksum');
-      this.log(`update: version ${tag} found (${reason}), downloading`);
-      this.set({ message: 'Downloading version ' + tag + '…' });
-      const dl = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'WoW-Price-Tracker/' + this.current }, signal: AbortSignal.timeout(600000) });
-      if (!dl.ok) throw new Error('download HTTP ' + dl.status);
-      const buf = Buffer.from(await dl.arrayBuffer());
-      const got = crypto.createHash('sha256').update(buf).digest('hex');
-      if (got.toLowerCase() !== sha.toLowerCase()) throw new Error('downloaded installer failed its checksum, not installing');
-      const dir = path.join(os.tmpdir(), 'wow-price-tracker-update');
-      fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, 'WoW-Price-Tracker-Setup-' + tag + '.exe');
-      fs.writeFileSync(file, buf);
-      this.log('update: installing version ' + tag);
-      this.set({ message: 'Installing version ' + tag + '… the app restarts by itself' });
+      let man;
+      try { man = await this.get(`${RAW}/main/update.json`, true); }
+      catch (e) { if (/HTTP 404/.test(e.message)) { this.set({ message: 'Up to date (version ' + this.current + ')' }); return this.state; } throw e; }
+      this.set({ latest: man.version });
+      if (!newer(man.version, this.current)) { this.set({ message: 'Up to date (version ' + this.current + ')' }); return this.state; }
+      if (man.runtime && man.runtime !== this.runtime) {
+        this.set({ message: `Version ${man.version} needs a full reinstall (new runtime). Ask Claude for the installer.` });
+        return this.state;
+      }
+      if (!fs.existsSync(path.join(this.appDir, 'package.json'))) throw new Error('program folder not found: ' + this.appDir);
+      this.log(`update: version ${man.version} found (${reason}), downloading ${man.files.length} files`);
+      this.set({ message: 'Downloading version ' + man.version + '…' });
+      const ref = man.ref || 'main';
+      const staged = [];
+      for (const f of man.files) {
+        if (f.path.includes('..') || path.isAbsolute(f.path)) throw new Error('bad file path in update.json');
+        const buf = await this.get(`${RAW}/${ref}/${f.path}`, false);
+        const got = crypto.createHash('sha256').update(buf).digest('hex');
+        if (got !== String(f.sha256).toLowerCase()) throw new Error(`${f.path} failed its checksum (GitHub may still be updating, will retry)`);
+        staged.push([f.path, buf]);
+      }
+      // everything downloaded and verified: wait for any price update to finish, then swap the files in
       await this.beforeInstall();
-      // silent install; the installer closes this app, replaces it and starts the new version
-      spawn(file, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      const backup = path.join(os.tmpdir(), 'wow-price-tracker-backup-' + this.current);
+      for (const [rel, buf] of staged) {
+        const dst = path.join(this.appDir, rel);
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        if (fs.existsSync(dst)) { fs.mkdirSync(path.dirname(path.join(backup, rel)), { recursive: true }); fs.copyFileSync(dst, path.join(backup, rel)); }
+        fs.writeFileSync(dst + '.new', buf);
+      }
+      for (const [rel] of staged) { const dst = path.join(this.appDir, rel); fs.renameSync(dst + '.new', dst); }
+      this.log(`update: installed version ${man.version}, restarting`);
+      this.set({ message: 'Installed version ' + man.version + ', restarting…' });
+      setTimeout(() => this.restart(man.version), 800);
       return this.state;
     } catch (e) {
       this.log('update check failed: ' + e.message);

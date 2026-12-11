@@ -58,6 +58,7 @@
       "artifactName": "WoW-Price-Tracker-Setup-${version}.exe",
       "deleteAppDataOnUninstall": false
     },
-    "afterPack": "build/afterPack.js"
+    "afterPack": "build/afterPack.js",
+    "asar": false
   }
 }

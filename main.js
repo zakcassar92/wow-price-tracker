@@ -1,7 +1,7 @@
 // WoW Price Tracker - desktop app (window, tray, background schedule)
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, powerMonitor, Notification } = require('electron');
 const path = require('path');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, powerMonitor, Notification } = require('electron');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const { Collector } = require('./collector');
@@ -9,6 +9,8 @@ const { Updater } = require('./updater');
 
 const APP_NAME = 'WoW Price Tracker';
 app.setName(APP_NAME);
+// keep data in %APPDATA%\WoW Price Tracker whatever the package name says
+app.setPath('userData', path.join(app.getPath('appData'), APP_NAME));
 app.setAppUserModelId('com.wowpricetracker.app');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -133,9 +135,10 @@ app.whenReady().then(() => {
   buildTray();
   createWindow(!startHidden);
   updater = new Updater({
-    currentVersion: app.getVersion(), log: m => collector.log(m),
+    currentVersion: app.getVersion(), appDir: app.getAppPath(), runtime: process.versions.electron, log: m => collector.log(m),
     onState: s => send('update-state', s),
-    beforeInstall: async () => { if (collector.running) await collector.running; quitting = true; }
+    beforeInstall: async () => { if (collector.running) await collector.running; },
+    restart: () => { quitting = true; app.relaunch({ args: ['--updated'] }); app.exit(0); }
   });
   setTimeout(() => updater.check('startup'), 60 * 1000);
   setInterval(() => updater.check('every 15 min'), 15 * 60 * 1000);
