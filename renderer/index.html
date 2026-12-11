@@ -302,17 +302,18 @@ if(!T.catalog){
 
 // ---------- formatting ----------
 // gold as a decimal: 1g 51s 55c -> 1.52g, 35g 20s -> 35.2g, 434g -> 434g, under 1s -> 45c
+// colour: gold for 1g+, silver for under 1g, copper for under 1s
 function goldTxt(c){
   if(c==null||!isFinite(c)) return null;
   c=Math.round(c); const neg=c<0; c=Math.abs(c);
   let t;
   if(c<100) t=c+'c';
   else { const v=c/10000; t=(v>=100? Math.round(v).toLocaleString() : v>=10? v.toFixed(1) : v.toFixed(2))+'g'; }
-  return {neg, t, copper:c<100};
+  return {neg, t, cls: c>=10000 ? 'g' : c>=100 ? 's' : 'c'};
 }
 function money(c){
   const g=goldTxt(c); if(!g) return '<span style="color:var(--faint)">–</span>';
-  return (g.neg?'−':'')+`<span class="${g.copper?'c':'g'}">${g.t}</span>`;
+  return (g.neg?'−':'')+`<span class="${g.cls}">${g.t}</span>`;
 }
 function moneyTxt(c){ const g=goldTxt(c); return g? (g.neg?'-':'')+g.t : '–'; }
 function pct(x, digits){ if(x==null||!isFinite(x)) return '–'; const v=(x*100).toFixed(digits==null?0:digits); return (x>0?'+':'')+v+'%'; }
