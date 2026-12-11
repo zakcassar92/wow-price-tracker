@@ -136,6 +136,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="toolbar">
       <select id="invChar"></select>
       <label><input type="checkbox" id="invPriced" checked> Only items with an AH price</label>
+      <label><input type="checkbox" id="invStarter" checked> Hide starter food and water</label>
       <input type="search" id="invSearch" placeholder="Filter by name" style="min-width:220px">
     </div>
     <div class="cards" id="invCards"></div>
@@ -912,13 +913,15 @@ function addAlertFor(id){
 
 // ---------- inventory (from TSM) ----------
 let invSort={key:'value',dir:-1};
+// starter items: Shiny Red Apple, Tough Hunk of Bread, Darnassian Bleu, Forest Mushroom Cap, Refreshing Spring Water
+const STARTER_ITEMS=new Set([4536,4540,2070,4604,159]);
 function renderInventory(){
   const inv=T.inventory||[], gm=T.money||{};
   const owners=[...new Set(inv.map(x=>x.owner).concat(Object.keys(gm)))].sort();
   const sel=$('#invChar');
   if(!sel.dataset.ready){ sel.innerHTML='<option value="">All characters</option>'+owners.map(o=>`<option value="${esc(o)}">${esc(o.split(' - ')[0])}${o.includes(' - ')?' <span>('+esc(o.split(' - ').slice(1).join(' - '))+')</span>':''}</option>`).join('');
-    sel.dataset.ready='1'; sel.onchange=renderInventory; $('#invPriced').onchange=renderInventory; $('#invSearch').oninput=renderInventory; }
-  const who=sel.value, onlyPriced=$('#invPriced').checked, q=$('#invSearch').value.trim().toLowerCase();
+    sel.dataset.ready='1'; sel.onchange=renderInventory; $('#invPriced').onchange=renderInventory; $('#invStarter').onchange=renderInventory; $('#invSearch').oninput=renderInventory; }
+  const who=sel.value, hideStarter=$('#invStarter').checked, onlyPriced=$('#invPriced').checked, q=$('#invSearch').value.trim().toLowerCase();
   if(!inv.length){
     $('#invNote').innerHTML = T.settings.sv ? 'No inventory found in your TradeSkillMaster file yet. Log in to WoW on this PC, open your bags, bank and mailbox once, then /reload. It shows up at the next update (or click Update now).' : 'Your WoW folder isn\'t set, so your inventory can\'t be read. Set it in Settings.';
     $('#invCards').innerHTML=''; $('#invTable').innerHTML=''; return;
@@ -926,7 +929,7 @@ function renderInventory(){
   $('#invNote').innerHTML='From TradeSkillMaster'+(tsmFileTime?', as of '+ago(tsmFileTime):'')+'. Bags update whenever WoW saves (on /reload, logout or exit); bank and mail only after you\'ve opened them. Value = cheapest AH listing now × quantity, after the 5% cut.';
   const rows=new Map(); const W=['bag','bank','reagentBank','mail','auction'];
   for(const part of inv){ if(who && part.owner!==who) continue;
-    for(const [id,qty] of Object.entries(part.items)){ const k=+id; let r=rows.get(k); if(!r){ r={id:k,bag:0,bank:0,reagentBank:0,mail:0,auction:0,owners:new Set()}; rows.set(k,r);} r[part.where]=(r[part.where]||0)+qty; r.owners.add(part.owner.split(' - ')[0]); } }
+    for(const [id,qty] of Object.entries(part.items)){ const k=+id; if(hideStarter && STARTER_ITEMS.has(k)) continue; let r=rows.get(k); if(!r){ r={id:k,bag:0,bank:0,reagentBank:0,mail:0,auction:0,owners:new Set()}; rows.set(k,r);} r[part.where]=(r[part.where]||0)+qty; r.owners.add(part.owner.split(' - ')[0]); } }
   const list=[]; const tot={value:0,bag:0,bank:0,mail:0,auction:0,count:0,priced:0};
   for(const r of rows.values()){
     r.qty=W.reduce((a,w)=>a+(r[w]||0),0); const c=CAT.get(r.id)||{}; r.price=c.minp; r.value=r.price!=null? r.price*r.qty*0.95 : null; r.name=nameOf(r.id);
