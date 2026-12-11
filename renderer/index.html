@@ -412,6 +412,14 @@ for(const part of (T.tsm||[])){
   }
 }
 TRADES.sort((a,b)=>a.time-b.time);
+// profit on each sale: matched against the earliest unsold buys of that item (FIFO), after the 5% AH cut
+{ const lots=new Map();
+  for(const t of TRADES){ if(t.kind!=='Buys'&&t.kind!=='Sales') continue;
+    if(!lots.has(t.id)) lots.set(t.id,[]); const L=lots.get(t.id);
+    if(t.kind==='Buys'){ L.push([t.qty,t.price]); continue; }
+    let q=t.qty, cost=0, m=0;
+    while(q>0&&L.length){ const take=Math.min(q,L[0][0]); cost+=take*L[0][1]; m+=take; L[0][0]-=take; q-=take; if(L[0][0]<=0) L.shift(); }
+    t.matched=m; if(m>0){ t.profit=t.price*0.95*m-cost; t.profitEach=t.profit/m; } } }
 // Auctionator snapshots (your own scans)
 const SNAPS=new Map();
 for(const [fname,txt] of Object.entries(T.snapshots||{})){
@@ -733,9 +741,14 @@ function copyLine_unused(id){
 
 // ---------- trades ----------
 function tradeRows(list, withItem){
-  let h=`<thead><tr><th>When</th><th>Type</th>${withItem?'<th>Item</th>':''}<th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th><th>With</th></tr></thead><tbody>`;
+  let h=`<thead><tr><th>When</th><th>Type</th>${withItem?'<th>Item</th>':''}<th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th><th class="num" title="Profit per item after the 5% AH cut">Profit/ea</th><th class="num" title="Profit on this sale after the 5% AH cut">Profit</th><th>With</th></tr></thead><tbody>`;
+  const pm=v=>`<span style="color:${v>=0?'var(--green)':'var(--red)'}">${v<0?'−':'+'}${moneyTxt(Math.abs(v))}</span>`;
+  const prof=t=>{ if(t.kind!=='Sales') return ['',''];
+    if(!t.matched) return ['<span style="color:var(--faint)" title="No recorded buy for this sale (e.g. bought before TSM, or your own loot)">no buy</span>',''];
+    const part=t.matched<t.qty?` <span style="color:var(--faint)" title="${t.matched} of ${t.qty} had a recorded buy">*</span>`:'';
+    return [pm(t.profitEach), pm(t.profit)+part]; };
   const label={Buys:['Bought','var(--green)'],Sales:['Sold','var(--gold)'],Expired:['Expired','var(--faint)'],Cancelled:['Cancelled','var(--faint)']};
-  for(const t of list){ const L=label[t.kind]||[t.kind,'']; h+=`<tr class="${withItem?'row':''}" data-id="${t.id}"><td>${fmtTime(t.time)}</td><td style="color:${L[1]}">${L[0]}</td>${withItem?`<td>${nameHtml(t.id)}</td>`:''}<td class="num">${num(t.qty)}</td><td class="num">${t.price?money(t.price):'–'}</td><td class="num">${t.price?money(t.price*t.qty,true):'–'}</td><td style="color:var(--dim)">${esc(t.other)}</td></tr>`; }
+  for(const t of list){ const L=label[t.kind]||[t.kind,'']; h+=`<tr class="${withItem?'row':''}" data-id="${t.id}"><td>${fmtTime(t.time)}</td><td style="color:${L[1]}">${L[0]}</td>${withItem?`<td>${nameHtml(t.id)}</td>`:''}<td class="num">${num(t.qty)}</td><td class="num">${t.price?money(t.price):'–'}</td><td class="num">${t.price?money(t.price*t.qty,true):'–'}</td><td class="num">${prof(t)[0]}</td><td class="num">${prof(t)[1]}</td><td style="color:var(--dim)">${esc(t.other)}</td></tr>`; }
   return h+'</tbody>';
 }
 function renderTrades(){
