@@ -255,7 +255,7 @@ class Collector {
 
   // ---------- your WoW files ----------
   readWowFiles(S, trackedSet) {
-    const out = { sv: null, tsmParts: [], tsmFileTime: null, snapshots: {} };
+    const out = { sv: null, tsmParts: [], tsmFileTime: null, snapshots: {}, inventory: [], money: {}, names: {} };
     try {
       const sv = this.findSavedVariables(S);
       out.sv = sv;
@@ -267,6 +267,24 @@ class Collector {
         let m;
         while ((m = re.exec(text))) out.tsmParts.push({ key: m[1], kind: m[2], lua: m[3] });
         out.tsmFileTime = Math.floor(fs.statSync(tsmFile).mtimeMs / 1000);
+        // inventory per character: bags, bank, reagent bank, mail, auctions (TSM keeps these when its inventory tracking sees them)
+        const inv = /\["([a-z])@([^@"]*)@internalData@(bagQuantity|bankQuantity|reagentBankQuantity|mailQuantity|auctionQuantity)"\]\s*=\s*\{([^{}]*)\}/g;
+        let mi;
+        while ((mi = inv.exec(text))) {
+          const items = {}; let n = 0;
+          const ent = /\["i:(\d+)[^"]*"\]\s*=\s*(\d+)/g; let me;
+          while ((me = ent.exec(mi[4]))) { items[me[1]] = (items[me[1]] || 0) + Number(me[2]); n++; }
+          if (n) out.inventory.push({ owner: mi[2], where: mi[3].replace('Quantity', ''), items });
+        }
+        const mon = /\["([a-z])@([^@"]*)@internalData@money"\]\s*=\s*(\d+)/g;
+        while ((mi = mon.exec(text))) out.money[mi[2]] = Number(mi[3]);
+      }
+      // item names from the AH Item Info addon, for items that aren't on the auction house right now
+      const aii = path.join(sv, 'AHItemInfo.lua');
+      if (fs.existsSync(aii)) {
+        const t = fs.readFileSync(aii, 'utf8');
+        const blk = /\[(\d+)\]\s*=\s*\{([^{}]*)\}/g; let mb;
+        while ((mb = blk.exec(t))) { const nm = mb[2].match(/\["n"\]\s*=\s*"((?:[^"\\]|\\.)*)"/); if (nm) out.names[mb[1]] = nm[1].replace(/\\(.)/g, '$1'); }
       }
       const sdir = path.join(sv, 'Auction snapshots');
       if (fs.existsSync(sdir)) {
@@ -473,6 +491,7 @@ class Collector {
       generated: lastRun, houseTs: Number(this.read(path.join(this.data, 'house_ts.txt'), '0')) || null,
       settings: { region: S.Region, set: S.Set, faction: S.Faction, house: S.House, sv: wow.sv, svSetting: S.SavedVariables, dashboardDays: S.DashboardDays },
       trackedIds: tracked, catalog: this.read(path.join(this.data, 'catalog.csv')), tracked: trackedTexts, daily, tsm, snapshots: wow.snapshots,
+      inventory: wow.inventory, money: wow.money, names: wow.names,
       alertsTxt: this.read(this.file('alerts.txt')), alertsLog: this.read(path.join(this.data, 'alerts_log.txt')).split(/\r?\n/).filter(Boolean).slice(-60).join('\n'),
       log: logLines.slice(-80).join('\n'), dataDir: this.data
     };

@@ -88,6 +88,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <button data-tab="watch" class="on">Watch list</button>
       <button data-tab="item">Item</button>
       <button data-tab="trades">Trades</button>
+      <button data-tab="inventory">Inventory</button>
       <button data-tab="market">Market</button>
       <button data-tab="alerts">Alerts</button>
       <button data-tab="settings">Settings</button>
@@ -127,6 +128,18 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="panel"><table id="tradeSummary"></table></div>
     <h2>Trade log</h2>
     <div class="panel"><table id="tradeLog"></table></div>
+  </section>
+
+  <section class="tab" id="tab-inventory">
+    <h2>Inventory</h2>
+    <div class="note" id="invNote"></div>
+    <div class="toolbar">
+      <select id="invChar"></select>
+      <label><input type="checkbox" id="invPriced" checked> Only items with an AH price</label>
+      <input type="search" id="invSearch" placeholder="Filter by name" style="min-width:220px">
+    </div>
+    <div class="cards" id="invCards"></div>
+    <div class="panel"><table id="invTable"></table></div>
   </section>
 
   <section class="tab" id="tab-market">
@@ -255,6 +268,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <li><b>Watch list</b>: your tracked items with buy-under and post-at prices from the last 7 days, plus the best shopping times.</li>
       <li><b>Item</b>: price chart with your buys, sales and Auctionator scans marked. "Track hourly" adds an item to the watch list; "Add alert" sets a phone alert.</li>
       <li><b>Trades</b>: profit per item from your TSM log (sales appear after you open the mail; nothing from before TSM accounting was turned on).</li>
+      <li><b>Inventory</b>: what's in each character's bags, bank, mail and AH listings (from TSM), with today's value and items worth selling.</li>
       <li><b>Market</b>: search any item, today's deals and the biggest 24-hour moves.</li>
       <li><b>Alerts</b>: phone alerts through the free ntfy app: your price targets, holdings reaching break-even or +20%, and big deals.</li>
       <li><b>Settings</b>: auction house, WoW folder, tracked items, start with Windows, test alert, app updates, activity log.</li>
@@ -409,7 +423,7 @@ for(const [fname,txt] of Object.entries(T.snapshots||{})){
 }
 for(const a of SNAPS.values()) a.sort((x,y)=>x.t-y.t);
 
-const nameOf = id => (CAT.get(id)||{}).name || ('Item '+id);
+const nameOf = id => (CAT.get(id)||{}).name || (T.names||{})[id] || ('Item '+id);
 const qOf = id => { const c=CAT.get(id); return c&&c.q!=null?c.q:1; };
 const umbralUrl = id => 'https://umbralmarket.com/forever/item/'+id;
 function nameHtml(id){ return `<span class="q${qOf(id)}">${esc(nameOf(id))}</span><a class="ext" href="${umbralUrl(id)}" target="_blank" rel="noopener" title="Open on Umbral Market" onclick="event.stopPropagation()">↗</a>`; }
@@ -496,6 +510,7 @@ function showTab(t){
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+t));
   if(t==='item') renderItem();
   if(t==='alerts') renderAlerts();
+  if(t==='inventory') renderInventory();
   if(t==='settings') renderSettings();
   window.scrollTo(0,0);
 }
@@ -893,6 +908,46 @@ function addAlertFor(id){
   $('#alItem').value=`${nameOf(id)} (${id})`; $('#alDir').value='below';
   const p = st&&st.enough ? st.buy : c.minp ? c.minp*0.9 : null; $('#alPrice').value = p? moneyTxt(p).replace(/[ ,]/g,'') : '';
   showTab('alerts'); $('#alPrice').focus(); toast('Check the price, then press Add target and Save');
+}
+
+// ---------- inventory (from TSM) ----------
+let invSort={key:'value',dir:-1};
+function renderInventory(){
+  const inv=T.inventory||[], gm=T.money||{};
+  const owners=[...new Set(inv.map(x=>x.owner).concat(Object.keys(gm)))].sort();
+  const sel=$('#invChar');
+  if(!sel.dataset.ready){ sel.innerHTML='<option value="">All characters</option>'+owners.map(o=>`<option value="${esc(o)}">${esc(o.split(' - ')[0])}${o.includes(' - ')?' <span>('+esc(o.split(' - ').slice(1).join(' - '))+')</span>':''}</option>`).join('');
+    sel.dataset.ready='1'; sel.onchange=renderInventory; $('#invPriced').onchange=renderInventory; $('#invSearch').oninput=renderInventory; }
+  const who=sel.value, onlyPriced=$('#invPriced').checked, q=$('#invSearch').value.trim().toLowerCase();
+  if(!inv.length){
+    $('#invNote').innerHTML = T.settings.sv ? 'No inventory found in your TradeSkillMaster file yet. Log in to WoW on this PC, open your bags, bank and mailbox once, then /reload. It shows up at the next update (or click Update now).' : 'Your WoW folder isn\'t set, so your inventory can\'t be read. Set it in Settings.';
+    $('#invCards').innerHTML=''; $('#invTable').innerHTML=''; return;
+  }
+  $('#invNote').innerHTML='From TradeSkillMaster'+(tsmFileTime?', as of '+ago(tsmFileTime):'')+'. Bags update whenever WoW saves (on /reload, logout or exit); bank and mail only after you\'ve opened them. Value = cheapest AH listing now × quantity, after the 5% cut.';
+  const rows=new Map(); const W=['bag','bank','reagentBank','mail','auction'];
+  for(const part of inv){ if(who && part.owner!==who) continue;
+    for(const [id,qty] of Object.entries(part.items)){ const k=+id; let r=rows.get(k); if(!r){ r={id:k,bag:0,bank:0,reagentBank:0,mail:0,auction:0,owners:new Set()}; rows.set(k,r);} r[part.where]=(r[part.where]||0)+qty; r.owners.add(part.owner.split(' - ')[0]); } }
+  const list=[]; const tot={value:0,bag:0,bank:0,mail:0,auction:0,count:0,priced:0};
+  for(const r of rows.values()){
+    r.qty=W.reduce((a,w)=>a+(r[w]||0),0); const c=CAT.get(r.id)||{}; r.price=c.minp; r.value=r.price!=null? r.price*r.qty*0.95 : null; r.name=nameOf(r.id);
+    const st=STATS.get(r.id), h=holdings(r.id);
+    r.flag = st&&st.zone==='sell' ? '<span class="pill sell">sell zone</span>' : (h.holdQ>0 && r.price!=null && r.price>=h.holdAvg/0.95) ? '<span class="pill buy">above break-even</span>' : (r.value!=null && r.value<100 && r.qty>0) ? '<span style="color:var(--faint);font-size:12px">worth under 1s</span>' : '';
+    tot.count++; if(r.value!=null){ tot.priced++; tot.value+=r.value; for(const w of ['bag','bank','mail','auction']) tot[w]+= r.price*(w==='bank'? (r.bank+r.reagentBank) : r[w])*0.95; }
+    if(onlyPriced && r.price==null) continue; if(q && !r.name.toLowerCase().includes(q)) continue;
+    list.push(r);
+  }
+  const gold = who ? (gm[who]||null) : Object.values(gm).reduce((a,b)=>a+b,0);
+  $('#invCards').innerHTML=[['Worth on the AH',money(tot.value),tot.priced+' of '+tot.count+' items have a price'],['In bags',money(tot.bag),''],['In bank',money(tot.bank),''],['In mail',money(tot.mail),''],['Listed on AH',money(tot.auction),'at today\'s cheapest price'],['Gold on hand',gold!=null&&Object.keys(gm).length?money(gold):'–',who?'':'all characters']]
+    .map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="sub">${c[2]}</div></div>`).join('');
+  const val=(r,k)=> k==='name'? r.name : k==='bank'? r.bank+r.reagentBank : r[k];
+  list.sort((a,b)=>{ const x=val(a,invSort.key), y=val(b,invSort.key); if(x==null&&y==null) return 0; if(x==null) return 1; if(y==null) return -1; return (typeof x==='string'? x.localeCompare(y) : x-y)*invSort.dir; });
+  const cols=[['Item','name'],['Bags','bag',1],['Bank','bank',1],['Mail','mail',1],['On AH','auction',1],['Total','qty',1],['Price now','price',1],['Value','value',1],['',null]];
+  let h='<thead><tr>'+cols.map(c=>`<th class="${c[2]?'num':''}" data-k="${c[1]||''}">${c[0]}${invSort.key===c[1]?(invSort.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>';
+  const n0=v=>v? num(v) : '<span style="color:var(--faint)">·</span>';
+  h+= list.length ? list.map(r=>`<tr class="row" data-id="${r.id}"><td>${nameHtml(r.id)}${!who&&r.owners.size>1?` <span style="color:var(--faint);font-size:12px">${r.owners.size} chars</span>`:''}</td><td class="num">${n0(r.bag)}</td><td class="num">${n0(r.bank+r.reagentBank)}</td><td class="num">${n0(r.mail)}</td><td class="num">${n0(r.auction)}</td><td class="num">${num(r.qty)}</td><td class="num">${money(r.price)}</td><td class="num">${money(r.value)}</td><td>${r.flag}</td></tr>`).join('') : '<tr><td colspan="9" class="empty" style="padding:16px">Nothing matches.</td></tr>';
+  const tb=$('#invTable'); tb.innerHTML=h+'</tbody>';
+  tb.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>openItem(+tr.dataset.id));
+  tb.querySelectorAll('th').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(!k) return; if(invSort.key===k) invSort.dir*=-1; else invSort={key:k,dir:k==='name'?1:-1}; renderInventory(); });
 }
 
 // ---------- app: tracking, settings, updates ----------
