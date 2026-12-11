@@ -42,6 +42,7 @@ tr.grp td{color:var(--gold);font-weight:600;padding-top:14px;border-bottom:1px s
 tbody tr.row{cursor:pointer} tbody tr.row:hover td{background:#232834}
 .q0{color:#9d9d9d}.q1{color:#e8e8e8}.q2{color:#3fd34b}.q3{color:#4a9eff}.q4{color:#b46cf0}.q5{color:#ff8a1c}
 .ext{color:var(--faint);font-size:11px;margin-left:5px}
+a.iname{text-decoration:none} a.iname:hover{text-decoration:underline}
 .g{color:var(--gold)}.s{color:var(--silver)}.c{color:var(--copper)}
 .up{color:var(--red)} .down{color:var(--green)}
 .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600}
@@ -203,7 +204,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <button class="btn" id="alSave" style="background:#2b4a32;border-color:#3d6b47;padding:8px 16px">Save alerts</button>
       <span id="alSaveMsg" class="note" style="margin:0"></span>
     </div>
-    <div class="note">Alerts are checked at every hourly update (about :40 past), even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</div>
+    <div class="note">Alerts are checked at every hourly update (as soon as each hour's prices are published, usually :30–:40 past), even when this window is closed. Use Settings → "Send a test alert" to check your phone receives them.</div>
 
     <h2>Recent alerts</h2>
     <div class="panel"><table id="alLog"></table></div>
@@ -262,7 +263,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <section class="tab help" id="tab-help">
     <h2>How it works</h2>
-    <p>WoW Price Tracker runs in the background (look for its icon in the tray, near the clock). Every hour at about :40 past it downloads the latest auction house scan for your house from Umbral Market, which reads Blizzard's hourly auction data. It saves your tracked items' prices, saves every item's daily prices once a day, reads your TradeSkillMaster trades, and sends any phone alerts. It uses no Claude usage.</p>
+    <p>WoW Price Tracker runs in the background (look for its icon in the tray, near the clock). Every hour, as soon as Umbral Market has read Blizzard's new hourly auction data (usually between :30 and :40 past), it downloads the latest scan for your house. It saves your tracked items' prices, saves every item's daily prices once a day, reads your TradeSkillMaster trades, and sends any phone alerts. It uses no Claude usage.</p>
     <p>Closing this window keeps it running in the tray. To stop it completely, right-click the tray icon and choose Quit. If the PC was off or asleep, the next update fills in the missing hours (up to 7 days back).</p>
     <h2>Tabs</h2>
     <ul>
@@ -427,7 +428,9 @@ for(const a of SNAPS.values()) a.sort((x,y)=>x.t-y.t);
 const nameOf = id => (CAT.get(id)||{}).name || (T.names||{})[id] || ('Item '+id);
 const qOf = id => { const c=CAT.get(id); return c&&c.q!=null?c.q:1; };
 const umbralUrl = id => 'https://umbralmarket.com/forever/item/'+id;
-function nameHtml(id){ return `<span class="q${qOf(id)}">${esc(nameOf(id))}</span><a class="ext" href="${umbralUrl(id)}" target="_blank" rel="noopener" title="Open on Umbral Market" onclick="event.stopPropagation()">↗</a>`; }
+function nameHtml(id){ return `<a class="iname q${qOf(id)}" href="#" data-item="${id}" title="Open ${esc(nameOf(id))}">${esc(nameOf(id))}</a>`; }
+// item names anywhere open that item's page in the app
+document.addEventListener('click', e=>{ const a=e.target.closest && e.target.closest('a.iname'); if(!a) return; e.preventDefault(); e.stopPropagation(); openItem(+a.dataset.item); }, true);
 
 function groupOf(c){
   if(!c) return 'Other';

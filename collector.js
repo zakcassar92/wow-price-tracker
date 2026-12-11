@@ -160,6 +160,7 @@ class Collector {
       const j = await this.getJson(`${BASE_URL}/items?${q}&set=${encodeURIComponent(S.Set)}&faction=${encodeURIComponent(S.Faction)}`);
       const fi = {}; j.fields.forEach((f, i) => fi[f] = i);
       houseTs = j.ts;
+      if (j.scanned) fs.writeFileSync(path.join(this.data, 'house_scanned.txt'), String(j.scanned));
       const cols = ['id', 'name', 'q', 'cls', 'sub', 'ilvl', 'minp', 'mkt', 'med', 'qty', 'n', 'chg24', 'sold_per_day', 'sale_rate', 'avg_sale'];
       const s = v => v == null ? '' : String(v);
       const catLines = [cols.join(',')], scanLines = ['id,minp,mkt,med,qty'], trackedRows = new Map();

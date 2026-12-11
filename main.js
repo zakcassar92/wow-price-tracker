@@ -66,8 +66,11 @@ function buildTray() {
   tray.on('double-click', showWindow);
 }
 
-// ---------- schedule: every hour at :40 (Umbral reads Blizzard's hourly data at about :30) ----------
+// ---------- schedule: Blizzard publishes on the hour; Umbral reads it about :30 past.
+// From :31 the app checks Umbral's small house list every 3 minutes (it is cached for 5 minutes)
+// and downloads as soon as this house's new scan appears. If none shows up by :52 it updates anyway.
 function lastRun() { try { return Number(fs.readFileSync(path.join(collector.data, 'last_run.txt'), 'utf8')) || 0; } catch (e) { return 0; } }
+function lastScanned() { try { return Number(fs.readFileSync(path.join(collector.data, 'house_scanned.txt'), 'utf8')) || 0; } catch (e) { return 0; } }
 async function runNow(reason) {
   send('status', { running: true, reason });
   tray && tray.setToolTip(APP_NAME + ' - updating prices...');
@@ -78,12 +81,32 @@ async function runNow(reason) {
   send('updated', result);
   return result;
 }
+async function houseScannedNow() {
+  const S = collector.settings();
+  const h = await collector.getJson('https://umbralmarket.com/api/forever/v1/houses?region=' + encodeURIComponent(S.Region));
+  const set = (h.sets || []).find(x => x.set === S.Set);
+  return set && set.scanned ? Number(set.scanned[S.Faction]) || 0 : 0;
+}
+async function watchForScan() {
+  const minute = new Date().getMinutes();
+  try {
+    if (minute >= 52) { await runNow('hourly'); return scheduleNext(); }
+    const scanned = await houseScannedNow();
+    if (scanned > lastScanned() && Date.now() / 1000 - lastRun() > 10 * 60) { await runNow('new scan'); return scheduleNext(); }
+    if (scanned && scanned <= lastScanned()) {
+      // already have this hour's scan (e.g. a catch-up just ran): wait for the next hour
+      if (Date.now() / 1000 - scanned < 50 * 60) return scheduleNext();
+    }
+  } catch (e) { collector.log('checking for a new scan failed: ' + e.message); }
+  clearTimeout(timer);
+  timer = setTimeout(watchForScan, 3 * 60 * 1000);
+}
 function scheduleNext() {
   clearTimeout(timer);
   const d = new Date();
-  const next = new Date(d); next.setMinutes(40, 0, 0);
+  const next = new Date(d); next.setMinutes(31, 0, 0);
   if (next <= d) next.setHours(next.getHours() + 1);
-  timer = setTimeout(async () => { await runNow('hourly'); scheduleNext(); }, next - d);
+  timer = setTimeout(watchForScan, next - d);
 }
 function catchUp() { if (Date.now() / 1000 - lastRun() > 50 * 60) runNow('catch-up'); }
 
