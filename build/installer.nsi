@@ -40,6 +40,8 @@ Section "Install"
   ; close a running copy so its files can be replaced (updates)
   nsExec::Exec 'taskkill /F /IM "${EXE}"'
   Sleep 800
+  ; versions before 2.1 packed the app into app.asar, which Electron would keep loading
+  Delete "$INSTDIR\resources\app.asar"
   SetOutPath "$INSTDIR"
   File /r "..\dist\win-unpacked\*.*"
   WriteUninstaller "$INSTDIR\Uninstall ${APPNAME}.exe"
