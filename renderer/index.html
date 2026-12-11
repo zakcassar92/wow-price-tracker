@@ -42,6 +42,11 @@ tr.grp td{color:var(--gold);font-weight:600;padding-top:14px;border-bottom:1px s
 tbody tr.row{cursor:pointer} tbody tr.row:hover td{background:#232834}
 .q0{color:#9d9d9d}.q1{color:#e8e8e8}.q2{color:#3fd34b}.q3{color:#4a9eff}.q4{color:#b46cf0}.q5{color:#ff8a1c}
 .ext{color:var(--faint);font-size:11px;margin-left:5px}
+.star{background:none;border:1px solid var(--line);border-radius:7px;color:var(--dim);padding:5px 11px;cursor:pointer;font:inherit;font-size:13px}
+.star.on{color:var(--gold);border-color:#6b5a32;background:#2a2518}
+.star:hover{border-color:#465063}
+.untrack{visibility:hidden;background:none;border:0;color:var(--faint);cursor:pointer;font-size:14px;padding:0 4px}
+tr.row:hover .untrack{visibility:visible} .untrack:hover{color:var(--red)}
 .info{position:relative;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid #4a5263;color:var(--dim);margin-left:8px;cursor:pointer;vertical-align:middle;user-select:none;font-weight:400}
 .info b{font:italic 700 11px Georgia,serif;line-height:1}
 .info:hover,.info.open{color:var(--text);border-color:var(--blue)}
@@ -107,7 +112,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 
 <main>
   <section class="tab on" id="tab-watch">
-    <h2>Watch list<span class="info" title="More info"><b>i</b><span class="tip">Prices from the last 7 days of hourly data. <b>Buy under</b> = the cheapest 20% of hours, <b>post at</b> = the dearest 25% of hours. Margin is after the 5% auction house cut. Click an item for its chart. Click a column heading to sort.</span></span></h2>
+    <h2>Watch list<span class="info" title="More info"><b>i</b><span class="tip">Prices from the last 7 days of hourly data. <b>Buy under</b> = the cheapest 20% of hours, <b>post at</b> = the dearest 25% of hours. Margin is after the 5% auction house cut. Click an item for its chart. Click a column heading to sort.<br><br>To add an item, open it (search on the Item tab) and click <b>☆ Track</b>. To remove one, hover its row here and click <b>✕</b>.</span></span></h2>
     <div class="panel"><table id="watchTable"></table></div>
 
     <h2>Best shopping times<span class="info" title="More info"><b>i</b><span class="tip">How far below or above its usual price each tracked item sits, averaged across all of them. Green = cheaper. Times are your local time. Gets more reliable as weeks of data build up.</span></span></h2>
@@ -120,7 +125,8 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <section class="tab" id="tab-item">
     <div class="toolbar">
-      <select id="itemSelect"></select>
+      <input type="search" id="itemSearch" list="alItemList" placeholder="Search any item by name…" style="min-width:300px">
+      <select id="itemSelect" title="Jump to a tracked item"></select>
       <span class="seg" id="rangeSeg"></span>
       <span id="itemLinks"></span>
     </div>
@@ -535,7 +541,7 @@ const STATS = new Map(); for(const id of T.trackedIds) STATS.set(id, stats(id));
 let watchSort = {key:null, dir:1};
 function renderWatch(){
   const cols=[
-    ['Item',null],['Now','now',1],['24h','chg24',1],['7d low','low',1],['7d median','med',1],['Buy under','buy',1],['Post at','post',1],['Margin','margin',1],['Listed','qty',1],['Sold/day','spd',1],['Sale rate','sr',1],['Cheapest time',null],['',null]
+    ['Item',null],['Now','now',1],['24h','chg24',1],['7d low','low',1],['7d median','med',1],['Buy under','buy',1],['Post at','post',1],['Margin','margin',1],['Listed','qty',1],['Sold/day','spd',1],['Sale rate','sr',1],['Cheapest time',null],['',null],['',null]
   ];
   let h='<thead><tr>'+cols.map(c=>`<th class="${c[2]?'num':''}" data-k="${c[1]||''}">${c[0]}${watchSort.key&&watchSort.key===c[1]?(watchSort.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>';
   const ids=[...T.trackedIds];
@@ -546,7 +552,7 @@ function renderWatch(){
     const btTxt = bt.bh!=null ? `${hourLabel(bt.bh)}${bt.bw!=null?' · '+WD[bt.bw]:''} <span style="color:var(--green)">${pct(s.prof.hour[bt.bh])}</span>` : '<span style="color:var(--faint)">not enough data</span>';
     const zone = !s.enough ? '<span class="pill thin">building</span>' : s.zone==='buy' ? '<span class="pill buy">buy zone</span>' : s.zone==='sell' ? '<span class="pill sell">sell zone</span>' : '';
     const chg = s.chg24==null?'–':`<span class="${s.chg24>0?'up':s.chg24<0?'down':''}">${pct(s.chg24)}</span>`;
-    return `<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${money(s.now)}</td><td class="num">${chg}</td><td class="num">${money(s.low)}</td><td class="num">${money(s.med)}</td><td class="num">${money(s.buy)}</td><td class="num">${money(s.post)}</td><td class="num">${s.margin==null?'–':`<span style="color:${s.margin>0.1?'var(--green)':s.margin<0?'var(--red)':'var(--dim)'}">${pct(s.margin)}</span>`}</td><td class="num">${num(c.qty)}</td><td class="num">${c.spd==null?'–':num(c.spd)}</td><td class="num">${c.sr==null?'–':Math.round(c.sr*100)+'%'}</td><td>${btTxt}</td><td>${zone}</td></tr>`;
+    return `<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${money(s.now)}</td><td class="num">${chg}</td><td class="num">${money(s.low)}</td><td class="num">${money(s.med)}</td><td class="num">${money(s.buy)}</td><td class="num">${money(s.post)}</td><td class="num">${s.margin==null?'–':`<span style="color:${s.margin>0.1?'var(--green)':s.margin<0?'var(--red)':'var(--dim)'}">${pct(s.margin)}</span>`}</td><td class="num">${num(c.qty)}</td><td class="num">${c.spd==null?'–':num(c.spd)}</td><td class="num">${c.sr==null?'–':Math.round(c.sr*100)+'%'}</td><td>${btTxt}</td><td>${zone}</td><td><button class="untrack" data-un="${id}" title="Stop tracking ${esc(nameOf(id))}">✕</button></td></tr>`;
   };
   if(watchSort.key){
     ids.sort((a,b)=>{ const x=val(a,watchSort.key), y=val(b,watchSort.key); if(x==null) return 1; if(y==null) return -1; return (x-y)*watchSort.dir; });
@@ -559,6 +565,7 @@ function renderWatch(){
   h+='</tbody>';
   const tbl=$('#watchTable'); tbl.innerHTML=h;
   tbl.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id)));
+  tbl.querySelectorAll('.untrack').forEach(b=>b.onclick=e=>{ e.stopPropagation(); untrackItem(Number(b.dataset.un)); });
   tbl.querySelectorAll('th').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(!k){ watchSort={key:null,dir:1}; } else if(watchSort.key===k){ watchSort.dir*=-1; } else { watchSort={key:k,dir:1}; } renderWatch(); });
 }
 function shopTimes(){
@@ -621,7 +628,10 @@ function drawChart(el, o){
     svg+=`<text x="${padL-8}" y="${vb+10}" fill="#8a919d" font-size="10.5" text-anchor="end">listed</text><text x="${padL-8}" y="${vb+23}" fill="#6b7280" font-size="10.5" text-anchor="end">${num(vmax)}</text>`;
   }
   // hlines
-  for(const l of (o.hlines||[])){ if(l.v==null||l.v<lo||l.v>hi) continue; const y=Y(l.v); svg+=`<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-dasharray="5 4" stroke-width="1.2" opacity=".85"/><text x="${W-padR-4}" y="${y-4}" fill="${l.color}" font-size="11" text-anchor="end">${esc(l.label)} ${moneyTxt(l.v)}</text>`; }
+  { const ls=(o.hlines||[]).filter(l=>l.v!=null&&l.v>=lo&&l.v<=hi).map(l=>({...l,y:Y(l.v)})).sort((a,b)=>a.y-b.y);
+    let prev=-99;
+    for(const l of ls){ let ty=l.y-4; if(ty<prev+13) ty=prev+13; prev=ty;   // keep labels from overlapping
+      svg+=`<line x1="${padL}" x2="${W-padR}" y1="${l.y}" y2="${l.y}" stroke="${l.color}" stroke-dasharray="5 4" stroke-width="1.2" opacity=".85"/><text x="${W-padR-4}" y="${ty}" fill="${l.color}" font-size="11" text-anchor="end" paint-order="stroke" stroke="#1b1e25" stroke-width="3">${esc(l.label)} ${moneyTxt(l.v)}</text>`; } }
   // series
   const clip=v=>Math.max(lo,Math.min(hi,v));
   for(const s of o.series){
@@ -669,20 +679,24 @@ function holdings(id){
   return {boughtQty, avgBuy: boughtQty? boughtCost/boughtQty : null, soldQty, avgSell: soldQty? soldGross/soldQty:null, realized, unmatched, holdQ, holdAvg: holdQ? holdC/holdQ : null};
 }
 function renderItem(){
+  fillItemList();
   const sel=$('#itemSelect');
   const opts=[...T.trackedIds].sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
-  let oh='<optgroup label="Tracked (hourly)">'+opts.map(id=>`<option value="${id}">${esc(nameOf(id))}</option>`).join('')+'</optgroup>';
-  if(!TR.has(current.id)) oh+=`<optgroup label="Daily only"><option value="${current.id}">${esc(nameOf(current.id))}</option></optgroup>`;
-  sel.innerHTML=oh; sel.value=String(current.id);
-  sel.onchange=()=>{ current.id=Number(sel.value); renderItem(); };
+  sel.innerHTML='<option value="">★ Tracked items…</option>'+opts.map(id=>`<option value="${id}">${esc(nameOf(id))}</option>`).join('');
+  sel.value = TR.has(current.id) ? String(current.id) : '';
+  sel.onchange=()=>{ if(sel.value){ current.id=Number(sel.value); renderItem(); } };
+  const srch=$('#itemSearch'); srch.value='';
+  const go=()=>{ const v=srch.value.trim(); if(!v) return; const nid=idFromInput(v); if(nid){ srch.blur(); openItem(nid); } };
+  srch.onchange=go; srch.onkeydown=e=>{ if(e.key==='Enter'){ const v=srch.value.trim().toLowerCase(); let nid=idFromInput(srch.value);
+      if(!nid && v){ const hit=[...CAT.values()].filter(c=>c.name.toLowerCase().includes(v)).sort((a,b)=>(b.spd||0)-(a.spd||0))[0]; if(hit) nid=hit.id; }
+      if(nid){ srch.blur(); openItem(nid); } else toast('No item matches "'+srch.value+'"'); } };
   const id=current.id, tracked=TR.has(id), c=CAT.get(id)||{};
   const ranges = tracked ? [['2d',2],['7d',7],['14d',14],['30d',30],['All',0]] : [['30d',30],['All',0]];
   if(!ranges.some(r=>r[0].toLowerCase()===current.range.toLowerCase())) current.range = tracked?'7d':'all';
   $('#rangeSeg').innerHTML = ranges.map(r=>`<button data-r="${r[0].toLowerCase()}" class="${r[0].toLowerCase()===current.range.toLowerCase()?'on':''}">${r[0]}</button>`).join('');
   $('#rangeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{ current.range=b.dataset.r; renderItem(); });
-  $('#itemLinks').innerHTML = `<a href="${umbralUrl(id)}" target="_blank" rel="noopener">Open on Umbral Market ↗</a> &nbsp; <button class="btn" id="addAlertBtn">Add alert</button>` + (tracked?` &nbsp; <button class="btn" id="untrackBtn">Stop tracking</button>`:` &nbsp; <button class="btn" id="trackBtn" style="border-color:#3d6b47">Track hourly</button>`);
+  $('#itemLinks').innerHTML = `<button class="btn" id="addAlertBtn">Add alert</button> &nbsp; <a href="${umbralUrl(id)}" target="_blank" rel="noopener">Umbral Market ↗</a>`;
   $('#addAlertBtn').onclick=()=>addAlertFor(id);
-  if(!tracked) $('#trackBtn').onclick=()=>trackItem(id); else $('#untrackBtn').onclick=()=>untrackItem(id);
 
   const s = tracked ? TR.get(id) : (DAILY.get(id)||{t:[],minp:[],mkt:[],med:[],qty:[]});
   const daily=!tracked;
@@ -696,9 +710,13 @@ function renderItem(){
   for(const sn of (SNAPS.get(id)||[])) if(sn.price!=null) markers.push({t:sn.t, v:sn.price, type:'snap', label:`Your scan: ${moneyTxt(sn.price)}`});
   const hlines=[];
   if(st&&st.enough){ hlines.push({v:st.buy,color:'#6cc070',label:'buy under'}); hlines.push({v:st.post,color:'#e5c07b',label:'post at'}); }
-  if(h.holdQ>0){ hlines.push({v:h.holdAvg/0.95,color:'#c678dd',label:'your break-even'}); }
+  if(h.holdQ>0){
+    const lastBuy=[...TRADES].reverse().find(t=>t.id===id && t.kind==='Buys');
+    if(lastBuy) hlines.push({v:lastBuy.price,color:'#56b6c2',label:'your last buy'});
+    hlines.push({v:h.holdAvg/0.95,color:'#c678dd',label:'your break-even'}); }
 
-  let body='';
+  let body=`<h2 style="display:flex;align-items:center;gap:12px;margin:6px 0 4px"><span class="q${qOf(id)}" style="font-size:20px">${esc(nameOf(id))}</span>
+    <button class="star ${tracked?'on':''}" id="starBtn" title="${tracked?'Tracked: hourly prices and on your Watch list. Click to stop tracking.':'Track this item: hourly prices and a place on your Watch list'}">${tracked?'★ Tracked':'☆ Track'}</button></h2>`;
   // cards
   const cards=[];
   cards.push(['Now (cheapest)', money(c.minp), c.chg24!=null?`24h ${pct(c.chg24/100)}`:'']);
@@ -716,6 +734,7 @@ function renderItem(){
   const myTrades=TRADES.filter(t=>t.id===id);
   if(myTrades.length){ body+='<h2>Your trades for this item</h2><div class="panel"><table>'+tradeRows(myTrades.slice().reverse(), false)+'</table></div>'; }
   $('#itemBody').innerHTML=body;
+  $('#starBtn').onclick=()=> tracked ? untrackItem(id) : trackItem(id);
 
   drawChart($('#mainChart'), {t0:tStart, t1:tEnd, daily, gapBreak: daily?2.5*DAY:4*HOUR,
     series:[{name:'Cheapest',t:s.t,v:s.minp,color:'#61afef',width:1.8},{name:'Median',t:s.t,v:s.med,color:'#8a919d',width:1.2,dash:'3 3',opacity:.8}],
