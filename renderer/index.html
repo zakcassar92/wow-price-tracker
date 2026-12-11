@@ -477,6 +477,7 @@ function bestTime(p){
 // ---------- header ----------
 const LABEL = ({A:'PvP',B:'PvE',D:'Roleplay',E:'Roleplay PvP'})[T.settings.set] || ('Set '+T.settings.set);
 $('#houseLabel').textContent = `${T.settings.region.toUpperCase()} · ${LABEL} · ${T.settings.faction[0].toUpperCase()+T.settings.faction.slice(1)}`;
+if(T.app && T.app.version) $('#houseLabel').textContent += ' · v'+T.app.version;
 {
   const parts=[];
   const stale = Date.now()/1000 - T.generated > 3*HOUR;
