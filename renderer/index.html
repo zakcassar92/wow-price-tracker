@@ -158,7 +158,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
     <h2>Find any item</h2>
     <div class="toolbar"><input type="search" id="search" placeholder="Search item name or ID (e.g. black lotus, 13463)"></div>
     <div class="panel results"><table id="searchResults"></table></div>
-    <h2>Deals right now<span class="info" title="More info"><b>i</b><span class="tip">Items that sell well (at least 20 a day, sale rate 30%+) whose cheapest listing is at least 20% under their 14-day typical price. Check the chart before buying: a falling item may keep falling.</span></span></h2>
+    <h2>Deals right now<span class="info" title="More info"><b>i</b><span class="tip">Items that sell well (at least 20 a day, sale rate 30%+) whose cheapest listing is at least 20% under their 14-day typical price. Writs are left out. Check the chart before buying: a falling item may keep falling.</span></span></h2>
     <div class="panel results"><table id="deals"></table></div>
     <h2>Biggest moves in 24 hours</h2>
     <div class="grid2">
@@ -186,7 +186,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <table id="alHoldTable" style="margin-top:10px"></table>
     </div>
 
-    <h2>Deal alerts<span class="info" title="More info"><b>i</b><span class="tip">An alert when a well-selling item is far under its 14-day typical price. Items that have been sliding for several days are skipped, as they tend to keep falling. The line under the settings shows how many items would count right now.</span></span></h2>
+    <h2>Deal alerts<span class="info" title="More info"><b>i</b><span class="tip">An alert when a well-selling item is far under its 14-day typical price. Items that have been sliding for several days are skipped, as they tend to keep falling, and writs are never included. The line under the settings shows how many items would count right now.</span></span></h2>
     <div class="panel">
       <label><input type="checkbox" id="alDeals"> Alert me about big deals on any item</label>
       <div class="toolbar" style="margin-top:10px">
@@ -796,6 +796,8 @@ function renderTrades(){
 }
 
 // ---------- market ----------
+// items never shown as deals: writs (Craftsman's Writ: …, Sealed Journeyman's/Expert's/Artisan's Writ)
+const noDeal = n => /\bwrit\b/i.test(n||'');
 function med14(id){ const s=DAILY.get(id); if(!s) return null; const from=(s.t[s.t.length-1]||0)-14*DAY; const v=[]; s.t.forEach((t,i)=>{ if(t>=from && t<(s.t[s.t.length-1]) && s.minp[i]!=null) v.push(s.minp[i]); }); return v.length>=5? quantile(v,0.5):null; }
 function marketRow(id, extra){ const c=CAT.get(id)||{}; return `<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td style="color:var(--faint)">${id}</td><td class="num">${money(c.minp)}</td>${extra||''}<td class="num">${num(c.qty)}</td><td class="num">${c.spd==null?'–':num(c.spd)}</td><td class="num">${c.sr==null?'–':Math.round(c.sr*100)+'%'}</td><td>${TR.has(id)?'<span class="pill thin">tracked</span>':`<button class="btn cp" data-id="${id}">track</button>`}</td></tr>`; }
 function bindRows(tbl){ tbl.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id))); tbl.querySelectorAll('button.cp').forEach(b=>b.onclick=e=>{ e.stopPropagation(); trackItem(Number(b.dataset.id)); }); }
@@ -812,7 +814,7 @@ function renderMarket(){
   search.oninput=doSearch; doSearch();
   // deals
   const deals=[];
-  for(const c of CAT.values()){ if(c.minp==null||(c.spd||0)<20||(c.sr||0)<0.3) continue; const m=med14(c.id); if(!m) continue; const d=c.minp/m-1; if(d<=-0.2) deals.push([d,c.id,m]); }
+  for(const c of CAT.values()){ if(noDeal(c.name)||c.minp==null||(c.spd||0)<20||(c.sr||0)<0.3) continue; const m=med14(c.id); if(!m) continue; const d=c.minp/m-1; if(d<=-0.2) deals.push([d,c.id,m]); }
   deals.sort((a,b)=>a[0]-b[0]);
   const dt=$('#deals');
   dt.innerHTML='<thead><tr><th>Item</th><th>ID</th><th class="num">Now</th><th class="num">14d typical</th><th class="num">Below by</th><th class="num">Listed</th><th class="num">Sold/day</th><th class="num">Sale rate</th><th></th></tr></thead><tbody>'+(deals.length? deals.slice(0,60).map(d=>marketRow(d[1], `<td class="num">${money(d[2])}</td><td class="num" style="color:var(--green)">${pct(d[0])}</td>`)).join('') : `<tr><td colspan="9" class="empty">${DAYS.length<6?'Needs about a week of daily data.':'No deals right now.'}</td></tr>`)+'</tbody>';
@@ -912,7 +914,7 @@ function alDealPreview(){
   const c=AL.cfg; const disc=parseFloat(c.deal_discount)||30, spd=parseFloat(c.deal_min_sold_per_day)||0, sr=parseFloat(c.deal_min_sale_rate)||0, mp=parseMoneyTxt(c.deal_min_price)||0;
   const today=new Date().toISOString().slice(0,10); const dd=DAYS.filter(d=>d!==today).slice(-14); let n=0; const names=[];
   if(dd.length>=10) for(const x of CAT.values()){
-    if(x.minp==null||x.minp<mp||(x.spd||0)<spd||((x.sr||0)*100)<sr) continue; const s=DAILY.get(x.id); if(!s) continue;
+    if(noDeal(x.name)||x.minp==null||x.minp<mp||(x.spd||0)<spd||((x.sr||0)*100)<sr) continue; const s=DAILY.get(x.id); if(!s) continue;
     const v=[]; s.t.forEach((t,i)=>{ const d=new Date(t*1000).toISOString().slice(0,10); if(dd.includes(d)&&s.minp[i]!=null) v.push(s.minp[i]); });
     if(v.length<10) continue; const med=quantile(v,.5), rec=quantile(v.slice(-3),.5);
     if(x.minp/med<=1-disc/100 && rec>=0.85*med){ n++; if(names.length<5) names.push(x.name); }

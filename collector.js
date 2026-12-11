@@ -440,7 +440,8 @@ class Collector {
       const disc = parseFloat(cfg.deal_discount) || 30, minSpd = parseFloat(cfg.deal_min_sold_per_day) || 0, minSr = parseFloat(cfg.deal_min_sale_rate) || 0;
       const minP = Collector.parseMoney(cfg.deal_min_price) ?? 1000, limit = 1 - disc / 100;
       const cand = new Map();
-      for (const [id, c] of cat) if (c.minp != null && c.minp >= minP && (c.spd || 0) >= minSpd && (c.sr || 0) * 100 >= minSr) cand.set(id, []);
+      const skip = n => /\bwrit\b/i.test(n || '');   // no writs (Craftsman's Writ: …, Sealed …'s Writ)
+      for (const [id, c] of cat) if (!skip(c.name) && c.minp != null && c.minp >= minP && (c.spd || 0) >= minSpd && (c.sr || 0) * 100 >= minSr) cand.set(id, []);
       const today = new Date().toISOString().slice(0, 10);
       const files = fs.readdirSync(this.dailyDir).filter(f => /^\d{4}-\d{2}-\d{2}\.csv$/.test(f) && f.slice(0, 10) !== today).sort().slice(-14);
       if (files.length >= 10 && cand.size) {
