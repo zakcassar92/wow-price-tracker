@@ -89,8 +89,17 @@ function catchUp() { if (Date.now() / 1000 - lastRun() > 50 * 60) runNow('catch-
 
 // ---------- the old PowerShell version ----------
 function removeOldVersion() {
-  execFile('schtasks.exe', ['/Delete', '/TN', 'WoW Price Tracker', '/F'], { windowsHide: true }, err => {
-    if (!err) collector.log('removed the old version\'s scheduled task');
+  // checked at every start: the old PowerShell version's hourly task would send duplicate alerts
+  execFile('schtasks.exe', ['/Query', '/TN', 'WoW Price Tracker'], { windowsHide: true }, qerr => {
+    if (qerr) return;   // not there
+    collector.log('found the old version\'s scheduled task, removing it');
+    execFile('schtasks.exe', ['/Delete', '/TN', 'WoW Price Tracker', '/F'], { windowsHide: true }, (err, out, errOut) => {
+      if (!err) { collector.log('removed the old version\'s scheduled task'); return; }
+      collector.log('schtasks could not remove it (' + String(errOut || err.message).trim() + '), trying PowerShell');
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "Unregister-ScheduledTask -TaskName 'WoW Price Tracker' -Confirm:$false"], { windowsHide: true }, (e2, o2, eo2) => {
+        collector.log(e2 ? 'ERROR: could not remove the old scheduled task: ' + String(eo2 || e2.message).trim() + ' (delete "WoW Price Tracker" in Task Scheduler)' : 'removed the old version\'s scheduled task');
+      });
+    });
   });
   execFile('reg.exe', ['delete', 'HKCU\\Software\\Classes\\wowpt-update', '/f'], { windowsHide: true }, () => { });
 }
@@ -127,7 +136,7 @@ app.on('window-all-closed', e => { /* stay in the tray */ });
 app.whenReady().then(() => {
   collector = new Collector({ baseDir: app.getPath('userData'), defaultsDir: path.join(__dirname, 'defaults'), version: app.getVersion() });
   const imported = collector.importOld();
-  if (imported) removeOldVersion();
+  removeOldVersion();
   // first launch: start with Windows (can be turned off in Settings)
   const firstFlag = path.join(collector.base, 'first_run_done');
   if (!fs.existsSync(firstFlag)) { app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); fs.writeFileSync(firstFlag, '1'); }
