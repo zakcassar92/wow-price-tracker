@@ -1,8 +1,8 @@
 {
-  "version": "2.2.1",
+  "version": "2.3.0",
   "runtime": "33.4.11",
   "ref": "main",
-  "published": "2026-12-11T22:06:33.891Z",
+  "published": "2026-12-12T23:04:35.273Z",
   "files": [
     {
       "path": "main.js",
@@ -22,11 +22,11 @@
     },
     {
       "path": "package.json",
-      "sha256": "24f764e26b5ae2d41a4d1b88e0c3feffee6d0b30ea327ce90cb83ce2515a428f"
+      "sha256": "eb679b99cef621ebeac1dfad690c492b64d6791fe817088ba77d01aee459789a"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "9e0ee9e291261fae662b597919847ffdffd050bf51b572153130388170cac37a"
+      "sha256": "b3e5bfdcbdef253a7ddf7fbcff996f9419a40bba76d765b1642937fc9fa0f95d"
     },
     {
       "path": "assets/icon.png",
