@@ -16,5 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   onUpdateState: fn => ipcRenderer.on('update-state', (e, s) => fn(s)),
   onStatus: fn => ipcRenderer.on('status', (e, s) => fn(s)),
   onUpdated: fn => ipcRenderer.on('updated', (e, r) => fn(r)),
-  onOpenItem: fn => ipcRenderer.on('open-item', (e, id) => fn(id))
+  onOpenItem: fn => ipcRenderer.on('open-item', (e, id) => fn(id)),
+  blizzardGet: () => ipcRenderer.invoke('blizzard-get'),
+  blizzardSave: creds => ipcRenderer.invoke('blizzard-save', creds),
+  blizzardClear: () => ipcRenderer.invoke('blizzard-clear')
 });

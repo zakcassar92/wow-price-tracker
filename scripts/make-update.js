@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const runtime = (pkg.devDependencies && pkg.devDependencies.electron || '').replace(/^[^\d]*/, '');
-const want = ['main.js', 'preload.js', 'collector.js', 'updater.js', 'package.json'];
+const want = ['main.js', 'preload.js', 'collector.js', 'updater.js', 'blizzard.js', 'package.json'];
 const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const d of ['renderer', 'assets', 'defaults']) want.push(...walk(d));
 const files = want.map(f => ({ path: f.split(path.sep).join('/'), sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex') }));

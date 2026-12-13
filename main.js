@@ -1,7 +1,8 @@
 // WoW Price Tracker - desktop app (window, tray, background schedule)
 'use strict';
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, powerMonitor, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, powerMonitor, Notification, safeStorage } = require('electron');
+const { Blizzard } = require('./blizzard');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const { Collector } = require('./collector');
@@ -71,11 +72,14 @@ function buildTray() {
 // and downloads as soon as this house's new scan appears. If none shows up by :52 it updates anyway.
 function lastRun() { try { return Number(fs.readFileSync(path.join(collector.data, 'last_run.txt'), 'utf8')) || 0; } catch (e) { return 0; } }
 function lastScanned() { try { return Number(fs.readFileSync(path.join(collector.data, 'house_scanned.txt'), 'utf8')) || 0; } catch (e) { return 0; } }
+// Umbral runs and Blizzard snapshots write the same files, so they take turns
+let busy = Promise.resolve();
+function exclusive(fn) { const p = busy.then(fn, fn); busy = p.catch(() => { }); return p; }
 async function runNow(reason) {
   send('status', { running: true, reason });
   tray && tray.setToolTip(APP_NAME + ' - updating prices...');
   let result;
-  try { result = await collector.run(reason); } catch (e) { result = { ok: false, errors: [e.message] }; }
+  try { result = await exclusive(() => collector.run(reason)); } catch (e) { result = { ok: false, errors: [e.message] }; }
   tray && tray.setToolTip(APP_NAME + ' - last update ' + new Date().toLocaleTimeString());
   send('status', { running: false, result });
   send('updated', result);
@@ -131,6 +135,52 @@ function ensureStartMenuShortcut() {
   } catch (e) { collector && collector.log('could not update the Start menu shortcut: ' + e.message); }
 }
 
+// ---------- prices straight from Blizzard (optional, fastest) ----------
+// Keys are stored encrypted with Windows' own protection (DPAPI via Electron safeStorage).
+const bzFile = () => path.join(collector.base, 'blizzard.json');
+function bzCreds() {
+  try {
+    const j = JSON.parse(fs.readFileSync(bzFile(), 'utf8'));
+    const secret = j.enc ? safeStorage.decryptString(Buffer.from(j.secret, 'base64')) : j.secret;
+    return { id: j.id, secret };
+  } catch (e) { return null; }
+}
+function bzSaveCreds(id, secret) {
+  const enc = safeStorage.isEncryptionAvailable();
+  fs.writeFileSync(bzFile(), JSON.stringify({ id, enc, secret: enc ? safeStorage.encryptString(secret).toString('base64') : secret }));
+}
+let bz = null, bzKey = '', bzTimer = null, bzState = { lastSnapshot: null, lastCheck: null, error: null };
+function blizzard() {
+  const S = collector.settings(), key = S.Region + '|' + S.House;
+  if (!bz || bzKey !== key) { bz = new Blizzard({ getCreds: bzCreds, region: S.Region, house: S.House, ua: 'WoW-Price-Tracker/' + app.getVersion(), log: m => collector.log(m) }); bzKey = key; }
+  return bz;
+}
+async function blizzardTick() {
+  clearTimeout(bzTimer);
+  try {
+    const b = blizzard();
+    if (b.configured()) {
+      const snap = await b.poll();
+      bzState.lastCheck = Math.floor(Date.now() / 1000);
+      if (bzState.error) { collector.log('Blizzard: connection OK again'); bzState.error = null; }
+      if (snap) {
+        send('status', { running: true, reason: 'blizzard' });
+        await exclusive(() => collector.applyBlizzard(snap));
+        bzState.lastSnapshot = snap.ts;
+        tray && tray.setToolTip(APP_NAME + ' - Blizzard prices ' + new Date(snap.ts * 1000).toLocaleTimeString());
+        send('status', { running: false, result: { ok: true } });
+        send('updated', { ok: true, source: 'blizzard' });
+      }
+    }
+  } catch (e) {
+    if (bzState.error !== e.message) collector.log('Blizzard: ' + e.message);
+    bzState.error = e.message;
+  }
+  // new snapshots appear around :04 (UTC hour): check every minute from :00 to :25, every 5 minutes otherwise
+  const m = new Date().getUTCMinutes();
+  bzTimer = setTimeout(blizzardTick, (m < 25 ? 60 : 300) * 1000);
+}
+
 // ---------- the old PowerShell version ----------
 function removeOldVersion() {
   // checked at every start: the old PowerShell version's hourly task would send duplicate alerts
@@ -171,6 +221,23 @@ function setupIpc() {
   ipcMain.handle('open-folder', () => shell.openPath(collector.base));
   ipcMain.handle('check-updates', () => updater.check('button'));
   ipcMain.handle('update-state', () => updater.state);
+  ipcMain.handle('blizzard-get', () => { const c = bzCreds(); return { configured: !!(c && c.id && c.secret), id: c ? c.id : '', ...bzState, live: collector.blizzardLive() }; });
+  ipcMain.handle('blizzard-save', async (e, { id, secret }) => {
+    id = String(id || '').trim(); secret = String(secret || '').trim();
+    if (!id || !secret) return { ok: false, error: 'Enter both the client ID and the client secret.' };
+    const test = new Blizzard({ getCreds: () => ({ id, secret }), region: collector.settings().Region, house: collector.settings().House, ua: 'WoW-Price-Tracker/' + app.getVersion() });
+    try {
+      await test.getToken(true);
+      const snap = await test.poll();
+      bzSaveCreds(id, secret); bz = null; bzState.error = null;
+      collector.log('Blizzard: connected (snapshot ' + new Date(snap.ts * 1000).toLocaleTimeString() + ', ' + snap.prices.size + ' items)');
+      await exclusive(() => collector.applyBlizzard(snap)); bzState.lastSnapshot = snap.ts;
+      send('updated', { ok: true, source: 'blizzard' });
+      blizzardTick();
+      return { ok: true, ts: snap.ts, items: snap.prices.size };
+    } catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('blizzard-clear', () => { try { fs.unlinkSync(bzFile()); } catch (e) { } try { fs.writeFileSync(path.join(collector.data, 'blizzard_on.txt'), '0'); } catch (e) { } bz = null; bzState = { lastSnapshot: null, lastCheck: null, error: null }; collector.log('Blizzard: disconnected'); return true; });
 }
 
 app.on('second-instance', showWindow);
@@ -195,10 +262,11 @@ app.whenReady().then(() => {
     restart: () => { quitting = true; app.relaunch({ args: ['--updated'] }); app.exit(0); }
   });
   setTimeout(() => updater.check('startup'), 60 * 1000);
+  setTimeout(blizzardTick, 5000);
   setInterval(() => updater.check('every 15 min'), 15 * 60 * 1000);
   if (justUpdated && Notification.isSupported()) new Notification({ title: APP_NAME, body: 'Updated to version ' + app.getVersion() + '.', icon: asset('icon.png') }).show();
   if (justUpdated) collector.log('app updated to version ' + app.getVersion());
   catchUp();
   scheduleNext();
-  powerMonitor.on('resume', () => { setTimeout(() => { catchUp(); scheduleNext(); }, 20000); });
+  powerMonitor.on('resume', () => { setTimeout(() => { catchUp(); scheduleNext(); blizzardTick(); }, 20000); });
 });

@@ -64,7 +64,7 @@ a.iname{text-decoration:none} a.iname:hover{text-decoration:underline}
 .card .v{font-size:17px;font-weight:600;margin-top:2px}
 .card .sub{color:var(--faint);font-size:12px}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-select,input[type=search],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
+select,input[type=search],input[type=text],input[type=password]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
 input[type=search]{min-width:320px}
 .seg{display:inline-flex;background:var(--panel2);border-radius:8px;padding:2px}
 .seg button{background:none;border:0;color:var(--dim);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}
@@ -240,6 +240,24 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
         <button class="btn" id="stHouseSave">Save house</button>
         <span class="note" id="stHouseMsg" style="margin:0"></span>
       </div>
+    </div>
+
+    <h2>Fastest prices: Blizzard direct<span class="info" title="More info"><b>i</b><span class="tip">Blizzard publishes each hour's auction snapshot at about :04 past. Umbral Market reads it at about :30. Connecting straight to Blizzard gets your prices and alerts about 25 minutes sooner.<br><br>Umbral is still used for item names, categories, sales rates and filling gaps when the PC was off.<br><br>Your client secret is stored encrypted on this PC and only sent to Blizzard.</span></span></h2>
+    <div class="panel">
+      <div id="bzStatus"></div>
+      <div id="bzForm" style="margin-top:10px">
+        <ol style="margin:0 0 10px 18px;padding:0;color:#cfd3da;line-height:1.7">
+          <li>Go to <a href="https://develop.battle.net/access/clients" target="_blank">develop.battle.net/access/clients</a> and sign in with your Battle.net account.</li>
+          <li>Click <b>Create Client</b>. Name: anything (e.g. WoW Price Tracker). Redirect URL: <code>http://localhost</code>. Tick that you have no service URL, describe it as "personal auction price tracker", and save.</li>
+          <li>Copy the <b>Client ID</b> and <b>Client Secret</b> into the boxes below and click Connect.</li>
+        </ol>
+        <div class="toolbar" style="margin:0">
+          <input type="text" id="bzId" placeholder="Client ID" style="width:300px">
+          <input type="password" id="bzSecret" placeholder="Client secret" style="width:300px">
+          <button class="btn" id="bzConnect" style="background:#2b4a32;border-color:#3d6b47">Connect</button>
+        </div>
+      </div>
+      <div class="toolbar" style="margin:10px 0 0"><button class="btn" id="bzDisconnect" style="display:none">Disconnect Blizzard</button><span class="note" id="bzMsg" style="margin:0"></span></div>
     </div>
 
     <h2>Your WoW folder (for TSM trades)<span class="info" title="More info"><b>i</b><span class="tip">The SavedVariables folder, e.g. C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account\GIMSUP\SavedVariables. WoW writes TSM's file on /reload, logout or exit.</span></span></h2>
@@ -529,7 +547,7 @@ if(T.app && T.app.version) $('#houseLabel').textContent += ' · v'+T.app.version
   const parts=[];
   const stale = Date.now()/1000 - T.generated > 3*HOUR;
   parts.push(T.generated ? `<span class="${stale?'warn':''}">Updated ${ago(T.generated)}${stale?' — check Settings → Activity log':''}</span>` : '<span>Not updated yet</span>');
-  if(T.houseTs) parts.push(`<span>Latest auction scan: ${fmtTime(T.houseTs)}</span>`);
+  if(T.houseTs) parts.push(`<span>Latest auction scan: ${fmtTime(T.houseTs)}${T.priceSource==='blizzard'?' <span style="color:var(--green)">· Blizzard direct</span>':' · Umbral'}</span>`);
   if(T.settings.sv) parts.push(`<span>TSM: ${TRADES.length} records${tsmFileTime?' (file saved '+ago(tsmFileTime)+')':''}</span>`);
   else parts.push(`<span class="warn">WoW folder not found: set it in Settings to see your trades</span>`);
   $('#status').innerHTML = parts.join('');
@@ -1134,6 +1152,17 @@ function renderSettings(){
   $('#stDays').onchange=async()=>{ await window.api.saveSettings({DashboardDays:$('#stDays').value}); location.reload(); };
   $('#stTest').onclick=async()=>{ $('#stTest').disabled=true; const r=await window.api.testAlert(); $('#stTest').disabled=false; toast(r.ok?'Test alert sent: check this PC and your phone':'Could not send: '+r.error); };
   $('#stFolder').onclick=()=>window.api.openFolder();
+  const bzShow=async()=>{ const b=await window.api.blizzardGet();
+    $('#bzForm').style.display=b.configured?'none':''; $('#bzDisconnect').style.display=b.configured?'':'none';
+    $('#bzStatus').innerHTML = !b.configured ? '<span style="color:var(--dim)">Not connected: prices come from Umbral Market (about 25 minutes behind Blizzard).</span>'
+      : b.error ? `<span style="color:var(--red)">Connected as client ${esc(b.id.slice(0,6))}…, but the last check failed: ${esc(b.error)}</span>`
+      : `<span style="color:var(--green)">● Connected to Blizzard.</span> ${b.lastSnapshot?'Latest snapshot '+fmtTime(b.lastSnapshot)+'.':'Waiting for the first snapshot…'} ${b.lastCheck?'Last checked '+ago(b.lastCheck)+'.':''}`; };
+  bzShow();
+  $('#bzConnect').onclick=async()=>{ const btn=$('#bzConnect'); btn.disabled=true; $('#bzMsg').textContent='Connecting to Blizzard…';
+    const r=await window.api.blizzardSave({id:$('#bzId').value, secret:$('#bzSecret').value}); btn.disabled=false;
+    if(r.ok){ $('#bzMsg').innerHTML=`<span style="color:var(--green)">Connected: snapshot from ${fmtTime(r.ts)}, ${num(r.items)} items. Reloading…</span>`; setTimeout(()=>location.reload(),1500); }
+    else $('#bzMsg').innerHTML=`<span style="color:var(--red)">${esc(r.error)}</span>`; };
+  $('#bzDisconnect').onclick=async()=>{ if(!confirm('Disconnect Blizzard? Prices will come from Umbral Market again.')) return; await window.api.blizzardClear(); bzShow(); $('#bzMsg').textContent='Disconnected.'; };
   const showUpd=st=>{ if(!st) return; $('#stUpdMsg').textContent=(st.message||'')+(st.lastCheck&&!st.checking?' · checked '+ago(st.lastCheck):''); $('#stUpd').disabled=!!st.checking; };
   window.api.updateState().then(showUpd); window.api.onUpdateState(showUpd);
   $('#stUpd').onclick=()=>window.api.checkUpdates();

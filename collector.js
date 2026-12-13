@@ -174,7 +174,17 @@ class Collector {
         if (trackedSet.has(id)) trackedRows.set(id, r);
       }
       this.write(path.join(this.data, 'catalog.csv'), catLines.join('\r\n') + '\r\n');
-      this.write(path.join(this.data, 'house_ts.txt'), String(houseTs));
+      this.write(path.join(this.data, 'umbral_ts.txt'), String(houseTs));
+      const bz = this.blizzardLast();
+      if (bz && bz.ts > houseTs) {
+        // Blizzard's direct snapshot is newer: keep its prices, use Umbral only for names, categories and sales rates
+        this.overlayPrices(bz);
+        for (const [id, c] of cat) { const p = bz.prices[id]; if (p) { c.minp = p[0]; c.qty = p[3]; } else { c.minp = null; c.qty = 0; } }
+        this.log('umbral: item details refreshed; prices stay from Blizzard ' + new Date(bz.ts * 1000).toLocaleTimeString());
+      } else {
+        this.write(path.join(this.data, 'house_ts.txt'), String(houseTs));
+        this.write(path.join(this.data, 'price_source.txt'), 'umbral');
+      }
       if (S.KeepHouseSnapshots === 'yes') {
         const d = new Date(houseTs * 1000).toISOString();
         const dir = path.join(this.scanDir, d.slice(0, 7));
@@ -183,7 +193,7 @@ class Collector {
         if (!fs.existsSync(gz)) fs.writeFileSync(gz, zlib.gzipSync(scanLines.join('\r\n') + '\r\n'));
       }
       let added = 0;
-      for (const id of tracked) {
+      for (const id of (this.blizzardLive() ? [] : tracked)) {   // while Blizzard is live it records the points
         const r = trackedRows.get(String(id));
         if (!r) continue;
         const map = this.readTracked(id), k = String(houseTs);
@@ -211,9 +221,11 @@ class Collector {
         const h = await this.getJson(`${BASE_URL}/history/${id}?${q}&house=${encodeURIComponent(S.House)}&period=7d`);
         calls++;
         let n = 0;
+        const bTimes = [...map.entries()].filter(([, l]) => /,b$/.test(l)).map(([k]) => Number(k));
         for (const p of h.points || []) {
           if (!p || p[0] == null) continue;
           const k = String(p[0]);
+          if (bTimes.some(t => Math.abs(t - p[0]) < 30 * 60)) continue;   // that hour already has Blizzard's own price
           if (!map.has(k)) { map.set(k, [k, ...p.slice(1, 5).map(v => v == null ? '' : String(v)), 'h'].join(',')); n++; }
         }
         if (n) this.writeTracked(id, map);
@@ -245,7 +257,8 @@ class Collector {
 
     // 4. alerts (needs this run's scan)
     try {
-      if (cat.size) await this.checkAlerts(cat, S);
+      if (this.blizzardLive()) this.log('alerts: checked on each Blizzard snapshot instead');
+      else if (cat.size) await this.checkAlerts(cat, S);
       else this.log('alerts: skipped (no auction scan this run)');
     } catch (e) { result.errors.push('alerts: ' + e.message); this.log('ERROR alerts: ' + e.message); }
 
@@ -253,6 +266,66 @@ class Collector {
     this.trimLog();
     this.log('---- run end');
     return result;
+  }
+
+  // ---------- prices straight from Blizzard ----------
+  blizzardLast() { try { return JSON.parse(this.read(path.join(this.data, 'blizzard_last.json'), 'null')); } catch (e) { return null; } }
+  blizzardLive() { const b = this.blizzardLast(); return !!(b && Date.now() / 1000 - b.ts < 75 * 60 && this.read(path.join(this.data, 'blizzard_on.txt'), '') === '1'); }
+  // put Blizzard's prices into catalog.csv (names, categories and sales rates stay from Umbral)
+  overlayPrices(bz) {
+    const lines = this.read(path.join(this.data, 'catalog.csv')).split(/\r?\n/).filter(Boolean);
+    if (!lines.length) return;
+    const head = lines[0].split(','), ix = {}; head.forEach((h, i) => ix[h] = i);
+    const out = [lines[0]], seen = new Set();
+    for (const l of lines.slice(1)) {
+      // split keeping the quoted name intact
+      const m = l.match(/^(\d+),("(?:[^"]|"")*"),(.*)$/); if (!m) { out.push(l); continue; }
+      const id = m[1], rest = m[3].split(','), f = [id, m[2], ...rest]; seen.add(id);
+      const p = bz.prices[id];
+      f[ix.minp] = p ? p[0] : ''; f[ix.mkt] = p ? p[1] : ''; f[ix.med] = p ? p[2] : ''; f[ix.qty] = p ? p[3] : 0; f[ix.n] = p ? p[4] : 0;
+      out.push(f.join(','));
+    }
+    for (const [id, p] of Object.entries(bz.prices)) if (!seen.has(id)) {
+      const f = head.map(() => ''); f[ix.id] = id; f[ix.name] = '""'; f[ix.minp] = p[0]; f[ix.mkt] = p[1]; f[ix.med] = p[2]; f[ix.qty] = p[3]; f[ix.n] = p[4];
+      out.push(f.join(','));
+    }
+    this.write(path.join(this.data, 'catalog.csv'), out.join('\r\n') + '\r\n');
+    this.write(path.join(this.data, 'house_ts.txt'), String(bz.ts));
+    this.write(path.join(this.data, 'price_source.txt'), 'blizzard');
+  }
+  // a new Blizzard snapshot: save prices, add tracked points, check alerts
+  async applyBlizzard(snap) {
+    const S = this.settings(), tracked = this.trackedIds();
+    const prices = {}; for (const [id, p] of snap.prices) prices[id] = p;
+    const bz = { ts: snap.ts, prices };
+    this.write(path.join(this.data, 'blizzard_last.json'), JSON.stringify(bz));
+    fs.writeFileSync(path.join(this.data, 'blizzard_on.txt'), '1');
+    this.overlayPrices(bz);
+    if (S.KeepHouseSnapshots === 'yes') {
+      const d = new Date(snap.ts * 1000).toISOString(), dir = path.join(this.scanDir, d.slice(0, 7));
+      fs.mkdirSync(dir, { recursive: true });
+      const gz = path.join(dir, d.slice(0, 10) + '_' + d.slice(11, 13) + d.slice(14, 16) + 'Z-blizzard.csv.gz');
+      if (!fs.existsSync(gz)) fs.writeFileSync(gz, zlib.gzipSync('id,minp,mkt,med,qty\r\n' + Object.entries(prices).map(([id, p]) => [id, p[0], p[1], p[2], p[3]].join(',')).join('\r\n') + '\r\n'));
+    }
+    let added = 0;
+    for (const id of tracked) {
+      const p = prices[String(id)]; if (!p) continue;
+      const map = this.readTracked(id), k = String(snap.ts);
+      // one point per hour: replace an Umbral point for the same hour
+      for (const key of [...map.keys()]) if (Math.abs(Number(key) - snap.ts) < 30 * 60 && /,s$/.test(map.get(key))) map.delete(key);
+      if (!map.has(k)) { map.set(k, [k, p[0], p[1], p[2], p[3], 'b'].join(',')); this.writeTracked(id, map); added++; }
+    }
+    // alerts use these prices with names and sales rates from the catalog
+    const cat = new Map();
+    for (const l of this.read(path.join(this.data, 'catalog.csv')).split(/\r?\n/).slice(1)) {
+      const m = l.match(/^(\d+),"((?:[^"]|"")*)",(.*)$/); if (!m) continue;
+      const f = m[3].split(','); // q,cls,sub,ilvl,minp,mkt,med,qty,n,chg24,sold_per_day,sale_rate,avg_sale
+      const num = v => v === '' || v == null ? null : Number(v);
+      cat.set(m[1], { name: m[2].replace(/""/g, '"') || ('Item ' + m[1]), minp: num(f[4]), qty: num(f[7]) || 0, spd: num(f[10]), sr: num(f[11]) });
+    }
+    this.log(`blizzard snapshot ${new Date(snap.ts * 1000).toLocaleTimeString()}: ${Object.keys(prices).length} items, tracked points added: ${added}`);
+    try { await this.checkAlerts(cat, S); } catch (e) { this.log('ERROR alerts: ' + e.message); }
+    fs.writeFileSync(path.join(this.data, 'last_run.txt'), String(nowSec()));
   }
 
   // ---------- your WoW files ----------
@@ -504,7 +577,7 @@ class Collector {
     const lastRun = Number(this.read(path.join(this.data, 'last_run.txt'), '0')) || 0;
     const logLines = this.read(this.logFile).split(/\r?\n/).filter(Boolean);
     return {
-      generated: lastRun, houseTs: Number(this.read(path.join(this.data, 'house_ts.txt'), '0')) || null,
+      generated: lastRun, houseTs: Number(this.read(path.join(this.data, 'house_ts.txt'), '0')) || null, priceSource: this.read(path.join(this.data, 'price_source.txt'), 'umbral').trim(),
       settings: { region: S.Region, set: S.Set, faction: S.Faction, house: S.House, sv: wow.sv, svSetting: S.SavedVariables, dashboardDays: S.DashboardDays },
       trackedIds: tracked, catalog: this.read(path.join(this.data, 'catalog.csv')), tracked: trackedTexts, daily, tsm, snapshots: wow.snapshots,
       inventory: wow.inventory, money: wow.money, names: wow.names,

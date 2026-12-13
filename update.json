@@ -1,32 +1,36 @@
 {
-  "version": "2.3.0",
+  "version": "2.4.0",
   "runtime": "33.4.11",
   "ref": "main",
-  "published": "2026-12-12T23:04:35.273Z",
+  "published": "2026-12-13T00:01:41.721Z",
   "files": [
     {
       "path": "main.js",
-      "sha256": "0b6b8eac85f0cd04e74d8ee563e79516d9bd730fd71abaa0ebf81063730d6abc"
+      "sha256": "ce80285166b27319a387feaf4319e47c951532aa9f1629b1968f5c94ee9222a1"
     },
     {
       "path": "preload.js",
-      "sha256": "b0b88f162d992378864087d2a7559efcc1493384b9645b65ead09adc967474cb"
+      "sha256": "40fb2ab8d2427281a03551a625f22329b84c84ab6d8eb4c8ab0fad6f56422e27"
     },
     {
       "path": "collector.js",
-      "sha256": "b7cc9e45112d0eda4785d2c39a503a8ea300923e493ccb2bd1f83517ab8c9841"
+      "sha256": "3b52f87a6a304e32dd43daa0a025270a7f80ba52d0e8f8ea3833f8fd267df230"
     },
     {
       "path": "updater.js",
       "sha256": "b8ec5467d23846221680997c6e878a129729f36c8761e54b5e2a3641d243e062"
     },
     {
+      "path": "blizzard.js",
+      "sha256": "e743b179cee99dd32da1acc750342d9a8f13bb58954e6d9977486a44a43c3a1c"
+    },
+    {
       "path": "package.json",
-      "sha256": "eb679b99cef621ebeac1dfad690c492b64d6791fe817088ba77d01aee459789a"
+      "sha256": "04f3e38f54525141453e0fe614b59b4322ce1d8a7460671f65c81ef91039e5b3"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "b3e5bfdcbdef253a7ddf7fbcff996f9419a40bba76d765b1642937fc9fa0f95d"
+      "sha256": "0819919d1902f146af897c416856401500136f3f633bb5b7fdbbc2bbc9236e84"
     },
     {
       "path": "assets/icon.png",
