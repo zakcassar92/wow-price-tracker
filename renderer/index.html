@@ -23,6 +23,11 @@ nav button:hover{color:var(--text);background:var(--panel)}
 nav button.on{color:var(--text);background:var(--panel2)}
 .upd{background:#2f8f46;color:#fff;border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:620;cursor:pointer;box-shadow:0 0 0 1px #3fae5a inset}
 .upd:hover{background:#36a351}
+.back{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 13px;font:inherit;cursor:pointer;display:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back:hover{border-color:var(--blue)}
+.back.on{display:inline-block}
+.clr{background:none;border:1px solid var(--line);color:var(--dim);border-radius:7px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+.clr:hover{color:var(--text);border-color:var(--red)}
 .upd:disabled{background:#2a3b2f;color:#9fc7a8;cursor:default}
 .status{font-size:12.5px;color:var(--dim);width:100%;display:flex;gap:14px;flex-wrap:wrap}
 .status .warn{color:var(--red)}
@@ -66,6 +71,7 @@ a.iname{text-decoration:none} a.iname:hover{text-decoration:underline}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 select,input[type=search],input[type=text],input[type=password]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
 input[type=search]{min-width:320px}
+.seg:empty{display:none}
 .seg{display:inline-flex;background:var(--panel2);border-radius:8px;padding:2px}
 .seg button{background:none;border:0;color:var(--dim);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}
 .seg button.on{background:#323846;color:var(--text)}
@@ -95,6 +101,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 <header>
   <div class="bar">
     <div class="brand">WoW Price Tracker <small id="houseLabel"></small></div>
+    <button class="back" id="backBtn" title="Go back (mouse back button or Alt+←)">&#x2190; Back</button>
     <button class="upd" id="updBtn" title="Fetch the latest prices now">&#x27F3; Update now</button>
     <nav id="nav">
       <button data-tab="watch" class="on">Watch list</button>
@@ -130,6 +137,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <select id="itemSelect" title="Jump to a tracked item"></select>
       <span class="seg" id="rangeSeg"></span>
       <span id="itemLinks"></span>
+      <button class="clr" id="itemClear" title="Clear the selected item and go back to the item overview">&#x2715; Clear</button>
     </div>
     <div id="itemBody"></div>
   </section>
@@ -555,8 +563,20 @@ if(T.app && T.app.version) $('#houseLabel').textContent += ' · v'+T.app.version
 }
 
 // ---------- tabs ----------
-let current = {tab:'watch', id:T.trackedIds[0], range:'7d'};
-function showTab(t){
+let current = {tab:'watch', id:null, range:'7d'};
+// back stack: every tab change or item change pushes where you were (tab, item, range, scroll)
+const TAB_NAMES={watch:'Watch list',item:'Item',performance:'Performance',trades:'Trades',inventory:'Inventory',market:'Market',alerts:'Alerts',settings:'Settings',help:'Help'};
+let BACK=[], RECENT=[];
+try{ const ss=JSON.parse(sessionStorage.getItem('wpt-nav')||'null'); if(ss){ BACK=ss.back||[]; RECENT=ss.recent||[]; if(ss.cur) current={...current,...ss.cur}; } }catch(e){}
+function saveNav(){ try{ sessionStorage.setItem('wpt-nav', JSON.stringify({back:BACK.slice(-50), recent:RECENT, cur:{tab:current.tab,id:current.id,range:current.range,y:window.scrollY}})); }catch(e){} }
+function pushBack(){ const last=BACK[BACK.length-1]; const st={tab:current.tab,id:current.id,range:current.range,y:window.scrollY};
+  if(last && last.tab===st.tab && (st.tab!=='item' || last.id===st.id)){ last.y=st.y; return; }
+  BACK.push(st); if(BACK.length>50) BACK.shift(); }
+function backLabel(st){ return st.tab==='item' ? (st.id ? nameOf(st.id) : 'Item overview') : TAB_NAMES[st.tab]||st.tab; }
+function updBackBtn(){ const b=$('#backBtn'); const st=BACK[BACK.length-1]; b.classList.toggle('on', !!st); if(st){ b.innerHTML='&#x2190; '+esc(backLabel(st)); b.title='Back to '+backLabel(st)+' (mouse back button or Alt+←)'; } saveNav(); }
+function showTab(t, opt){
+  opt=opt||{};
+  if(!opt.noHist && !(t===current.tab && t!=='item')) pushBack();
   current.tab=t;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+t));
@@ -565,10 +585,23 @@ function showTab(t){
   if(t==='inventory') renderInventory();
   if(t==='performance') renderPerformance();
   if(t==='settings') renderSettings();
-  window.scrollTo(0,0);
+  const y=opt.y||0; window.scrollTo(0,y); if(y) requestAnimationFrame(()=>window.scrollTo(0,y));
+  updBackBtn();
 }
+function goBack(){ const st=BACK.pop(); if(!st) return; current.id=st.id; current.range=st.range||current.range; showTab(st.tab,{noHist:true, y:st.y}); }
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-function openItem(id){ current.id=id; if(!TR.has(id) && ['2d','7d','14d'].includes(current.range)) current.range='all'; showTab('item'); }
+$('#backBtn').onclick=goBack;
+window.addEventListener('mouseup', e=>{ if(e.button===3){ e.preventDefault(); goBack(); } });
+window.addEventListener('keydown', e=>{ if(e.altKey && e.key==='ArrowLeft'){ e.preventDefault(); goBack(); } });
+let scT; window.addEventListener('scroll', ()=>{ clearTimeout(scT); scT=setTimeout(saveNav,300); });
+function openItem(id){
+  if(current.tab==='item' && current.id===id){ return; }
+  if(current.tab==='item') pushBack();   // item -> item: remember the previous item
+  current.id=id; RECENT=[id,...RECENT.filter(x=>x!==id)].slice(0,8);
+  if(!TR.has(id) && ['2d','7d','14d'].includes(current.range)) current.range='all';
+  showTab('item',{noHist: current.tab==='item'});
+}
+function clearItem(){ if(current.id==null) return; pushBack(); current.id=null; showTab('item',{noHist:true}); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none',2600); }
 
 // ---------- watch list ----------
@@ -719,7 +752,10 @@ function renderItem(){
   const opts=[...T.trackedIds].sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
   sel.innerHTML='<option value="">★ Tracked items…</option>'+opts.map(id=>`<option value="${id}">${esc(nameOf(id))}</option>`).join('');
   sel.value = TR.has(current.id) ? String(current.id) : '';
-  sel.onchange=()=>{ if(sel.value){ current.id=Number(sel.value); renderItem(); } };
+  sel.onchange=()=>{ if(sel.value) openItem(Number(sel.value)); };
+  $('#itemClear').style.display = current.id==null ? 'none' : '';
+  $('#itemClear').onclick=clearItem;
+  if(current.id==null || !(CAT.has(current.id) || TR.has(current.id) || DAILY.has(current.id))){ current.id=null; renderItemHome(); return; }
   const srch=$('#itemSearch'); srch.value='';
   const go=()=>{ const v=srch.value.trim(); if(!v) return; const nid=idFromInput(v); if(nid){ srch.blur(); openItem(nid); } };
   srch.onchange=go; srch.onkeydown=e=>{ if(e.key==='Enter'){ const v=srch.value.trim().toLowerCase(); let nid=idFromInput(srch.value);
@@ -785,6 +821,32 @@ function renderItem(){
     for(let w=0;w<7;w++){ hh+=`<div class="lab">${WD[w]}</div>`; for(let x=0;x<24;x++){ const v=p.cell[w*24+x]; hh+=`<div title="${WD[w]} ${hourLabel(x)}: ${v==null?'no data':pct(v,1)+' ('+p.cellN[w*24+x]+' pts)'}" style="background:${heatColor(v)}"></div>`; } }
     $('#itHeat').innerHTML=hh;
   }
+}
+function renderItemHome(){
+  $('#rangeSeg').innerHTML=''; $('#itemLinks').innerHTML='';
+  const ids=[...new Set(TRADES.map(t=>t.id))];
+  const held=ids.map(id=>({id,h:holdings(id)})).filter(x=>x.h.holdQ>0).sort((a,b)=>nameOf(a.id).localeCompare(nameOf(b.id)));
+  const nowP=id=>(CAT.get(id)||{}).minp;
+  let b='<h2 style="margin-top:6px">Items<span class="info" title="More info"><b>i</b><span class="tip">Search any item above, or click one below to see its chart. Use <b>✕ Clear</b> on an item to come back here, and <b>← Back</b> (or your mouse back button / Alt+←) to return to the screen you came from.</span></span></h2>';
+  if(held.length){
+    b+='<h2>You hold</h2><div class="panel"><table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Avg cost</th><th class="num">Break-even</th><th class="num">Now</th><th class="num">vs break-even</th></tr></thead><tbody>';
+    for(const {id,h} of held){ const be=h.holdAvg/0.95, n=nowP(id), d=n!=null&&be? n/be-1 : null;
+      b+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(h.holdQ)}</td><td class="num">${money(h.holdAvg)}</td><td class="num">${money(be)}</td><td class="num">${money(n)}</td><td class="num">${d==null?'–':`<span style="color:${d>=0?'var(--green)':'var(--red)'}">${pct(d)}</span>`}</td></tr>`; }
+    b+='</tbody></table></div>';
+  }
+  const rec=RECENT.filter(id=>CAT.has(id)||TR.has(id));
+  if(rec.length){ b+='<h2>Recently viewed</h2><div class="panel" style="display:flex;flex-wrap:wrap;gap:8px 18px">'+rec.map(id=>nameHtml(id)).join('')+'</div>'; }
+  const tr=[...T.trackedIds].sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  if(tr.length){
+    b+='<h2>Tracked</h2><div class="panel"><table><thead><tr><th>Item</th><th class="num">Now</th><th class="num">24h</th><th></th></tr></thead><tbody>';
+    for(const id of tr){ const st=STATS.get(id)||{};
+      const zone = !st.enough ? '' : st.zone==='buy' ? '<span class="pill buy">buy zone</span>' : st.zone==='sell' ? '<span class="pill sell">sell zone</span>' : '';
+      b+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${money(st.now)}</td><td class="num">${st.chg24==null?'–':`<span class="${st.chg24>0?'up':st.chg24<0?'down':''}">${pct(st.chg24)}</span>`}</td><td>${zone}</td></tr>`; }
+    b+='</tbody></table></div>';
+  }
+  if(!held.length && !rec.length && !tr.length) b+='<div class="empty">Search for an item above to see its chart.</div>';
+  $('#itemBody').innerHTML=b;
+  $('#itemBody').querySelectorAll('tr.row').forEach(r=>r.onclick=()=>openItem(+r.dataset.id));
 }
 function copyLine_unused(id){
   const line=`${id}  # ${nameOf(id)}`;
@@ -1171,6 +1233,7 @@ function renderSettings(){
 }
 
 renderWatch(); shopTimes(); renderTrades(); renderMarket(); alBindStatic();
+{ let y=0; try{ y=(JSON.parse(sessionStorage.getItem('wpt-nav')||'{}').cur||{}).y||0; }catch(e){} if(current.tab && current.tab!=='watch') showTab(current.tab,{noHist:true, y}); else updBackBtn(); }
 let rt; window.addEventListener('resize', ()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(current.tab==='item') renderItem(); },200); });
 };
 </script>
