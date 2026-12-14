@@ -1,6 +1,6 @@
 {
   "name": "wow-price-tracker",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "WoW Forever auction price tracker with phone alerts (data by Umbral Market)",
   "main": "main.js",
   "scripts": {
