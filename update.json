@@ -1,8 +1,8 @@
 {
-  "version": "2.5.4",
+  "version": "2.5.5",
   "runtime": "33.4.11",
   "ref": "main",
-  "published": "2026-12-15T08:10:29.422Z",
+  "published": "2026-12-15T22:55:16.632Z",
   "files": [
     {
       "path": "main.js",
@@ -14,7 +14,7 @@
     },
     {
       "path": "collector.js",
-      "sha256": "145f7025e9659fecb2370254fe82ed85d803aaf5969e7180145905d6d1ee15c6"
+      "sha256": "8c498983f85eb9225b7dac9bb20a01fd2f5f07eb0fe0b9e2bb605f49681ba56e"
     },
     {
       "path": "updater.js",
@@ -26,7 +26,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "bbccd82b9d0f38b0b1e8cfa328e42cee959fe2f88061b7306b1d804220b4b42d"
+      "sha256": "a79d7fda3584fbd2616cd05a18e23c83e21fe99d70cd4f54959ca27c76217019"
     },
     {
       "path": "renderer/index.html",
