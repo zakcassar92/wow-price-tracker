@@ -703,9 +703,14 @@ function heatColor(v){ if(v==null) return '#1f232b'; const k=Math.max(-1,Math.mi
 
 // ---------- chart ----------
 function drawChart(el, o){
-  const W=Math.max(320, el.clientWidth||900), H=o.height||330, padL=72, padR=14, padT=10, volH=o.vol?60:0, gap=o.vol?14:0, padB=26;
+  // zoom: mouse wheel zooms in/out around the pointer, drag to pan, double-click to reset
+  if(!el._z || el._base!==o.t0+'|'+o.t1){ el._z=[o.t0,o.t1]; el._base=o.t0+'|'+o.t1; }
+  el._o=o;
+  const labs=(o.hlines||[]).filter(l=>l.v!=null);
+  const labW = labs.length ? Math.min(190, 14+Math.max(...labs.map(l=>(l.label+' '+moneyTxt(l.v)).length))*6.3) : 0;
+  const W=Math.max(320, el.clientWidth||900), H=o.height||330, padL=72, padR=14+labW, padT=10, volH=o.vol?60:0, gap=o.vol?14:0, padB=26;
   const plotH=H-padT-padB-volH-gap;
-  const t0=o.t0, t1=o.t1;
+  const t0=el._z[0], t1=el._z[1];
   const X=t=>padL+(t-t0)/(t1-t0||1)*(W-padL-padR);
   let vals=[]; for(const s of o.series) s.t.forEach((t,i)=>{ if(t>=t0&&t<=t1&&s.v[i]!=null) vals.push(s.v[i]); });
   for(const m of (o.markers||[])) if(m.t>=t0&&m.t<=t1) vals.push(m.v);
@@ -718,10 +723,14 @@ function drawChart(el, o){
   let svg=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
   // grid y
   for(let k=0;k<=4;k++){ const v=lo+(hi-lo)*k/4, y=Y(v); svg+=`<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="#262b35"/><text x="${padL-8}" y="${y+4}" fill="#8a919d" font-size="11" text-anchor="end">${moneyTxt(v)}</text>`; }
-  // x ticks: days
-  const spanDays=(t1-t0)/DAY; const step = spanDays>40?7:spanDays>14?2:1;
+  // x ticks: days (or hours when zoomed in)
+  const spanDays=(t1-t0)/DAY;
+  if(spanDays<=2.5){ const hs = spanDays<=0.75?2: spanDays<=1.5?4:6; const d0=new Date(t0*1000); d0.setMinutes(0,0,0);
+    for(let d=new Date(d0); d.getTime()/1000<=t1; d.setHours(d.getHours()+1)){ if(d.getHours()%hs) continue; const t=d.getTime()/1000; if(t<t0) continue; const x=X(t);
+      svg+=`<line x1="${x}" x2="${x}" y1="${padT}" y2="${H-padB}" stroke="#20242d"/><text x="${x+3}" y="${H-8}" fill="#8a919d" font-size="11">${d.getHours()===0? d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}) : hourLabel(d.getHours())}</text>`; } }
+  const step = spanDays>40?7:spanDays>14?2:1;
   const startD=new Date(t0*1000); startD.setHours(0,0,0,0);
-  for(let d=new Date(startD); d.getTime()/1000<=t1; d.setDate(d.getDate()+step)){
+  if(spanDays>2.5) for(let d=new Date(startD); d.getTime()/1000<=t1; d.setDate(d.getDate()+step)){
     const t=d.getTime()/1000; if(t<t0) continue; const x=X(t);
     svg+=`<line x1="${x}" x2="${x}" y1="${padT}" y2="${H-padB}" stroke="#20242d"/><text x="${x+3}" y="${H-8}" fill="#8a919d" font-size="11">${d.toLocaleDateString(undefined,{weekday:spanDays<=14?'short':undefined,day:'numeric',month:'short'})}</text>`;
   }
@@ -734,9 +743,12 @@ function drawChart(el, o){
   }
   // hlines
   { const ls=(o.hlines||[]).filter(l=>l.v!=null&&l.v>=lo&&l.v<=hi).map(l=>({...l,y:Y(l.v)})).sort((a,b)=>a.y-b.y);
-    let prev=-99;
-    for(const l of ls){ let ty=l.y-4; if(ty<prev+13) ty=prev+13; prev=ty;   // keep labels from overlapping
-      svg+=`<line x1="${padL}" x2="${W-padR}" y1="${l.y}" y2="${l.y}" stroke="${l.color}" stroke-dasharray="5 4" stroke-width="1.2" opacity=".85"/><text x="${W-padR-4}" y="${ty}" fill="${l.color}" font-size="11" text-anchor="end" paint-order="stroke" stroke="#1b1e25" stroke-width="3">${esc(l.label)} ${moneyTxt(l.v)}</text>`; } }
+    // labels sit in their own space right of the chart, spread out so they never overlap
+    const ty=ls.map(l=>l.y+4); for(let i=1;i<ty.length;i++) if(ty[i]<ty[i-1]+14) ty[i]=ty[i-1]+14;
+    const over=ty.length? ty[ty.length-1]-(padT+plotH+4) : 0; if(over>0) for(let i=0;i<ty.length;i++) ty[i]-=over;
+    for(let i=1;i<ty.length;i++) if(ty[i]<ty[i-1]+14) ty[i]=ty[i-1]+14;
+    ls.forEach((l,i)=>{ const lx=W-padR+8;
+      svg+=`<line x1="${padL}" x2="${W-padR}" y1="${l.y}" y2="${l.y}" stroke="${l.color}" stroke-dasharray="5 4" stroke-width="1.2" opacity=".85"/><path d="M${W-padR},${l.y}L${lx-2},${ty[i]-4}" stroke="${l.color}" stroke-width="1" opacity=".6" fill="none"/><text x="${lx}" y="${ty[i]}" fill="${l.color}" font-size="11.5">${esc(l.label)} ${moneyTxt(l.v)}</text>`; }); }
   // series
   const clip=v=>Math.max(lo,Math.min(hi,v));
   for(const s of o.series){
@@ -769,6 +781,21 @@ function drawChart(el, o){
     const left=(x/W)*r.width; tip.style.left = (left > r.width*0.65 ? left-tip.offsetWidth-12 : left+12)+'px'; tip.style.top='8px';
   });
   hit.addEventListener('mouseleave', ()=>{ tip.style.display='none'; hov.style.display='none'; });
+  const tAt=ev=>{ const r=svgEl.getBoundingClientRect(); const px=(ev.clientX-r.left)*W/r.width; return t0+(px-padL)/(W-padL-padR)*(t1-t0); };
+  const setZ=(a,b)=>{ const lo0=o.t0, hi0=o.t1, minSpan=6*HOUR; let span=Math.max(minSpan, Math.min(b-a, hi0-lo0));
+    a=Math.max(lo0, Math.min(a, hi0-span)); el._z=[a, a+span]; drawChart(el, o); };
+  hit.addEventListener('wheel', ev=>{ ev.preventDefault(); const t=tAt(ev), f = ev.deltaY<0 ? 0.75 : 1/0.75;
+    setZ(t-(t-t0)*f, t+(t1-t)*f); }, {passive:false});
+  hit.addEventListener('mousedown', ev=>{ if(ev.button!==0 || !(t0>o.t0+1 || t1<o.t1-1)) return; ev.preventDefault();
+    const r=svgEl.getBoundingClientRect(), pxPerSec=(W-padL-padR)*(r.width/W)/(t1-t0), x0=ev.clientX, z0=[t0,t1]; hit.style.cursor='grabbing';
+    const mv=e2=>{ const d=-(e2.clientX-x0)/pxPerSec; setZ(z0[0]+d, z0[1]+d); };
+    const up=()=>{ window.removeEventListener('mousemove',mv); window.removeEventListener('mouseup',up); const h2=el.querySelector('#hit'); if(h2) h2.style.cursor=''; };
+    window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up); });
+  hit.addEventListener('dblclick', ()=>{ el._z=[o.t0,o.t1]; drawChart(el,o); });
+  const zoomed = t0>o.t0+1 || t1<o.t1-1;
+  if(zoomed){ const b=document.createElement('button'); b.className='btn'; b.textContent='Reset zoom'; b.title='Or double-click the chart';
+    b.style.cssText='position:absolute;top:6px;left:'+(padL+8)+'px;font-size:12px;padding:3px 9px'; b.onclick=()=>{ el._z=[o.t0,o.t1]; drawChart(el,o); }; el.appendChild(b); }
+  hit.style.cursor = zoomed ? 'grab' : '';
 }
 
 // ---------- item page ----------
@@ -833,7 +860,7 @@ function renderItem(){
   cards.push(['Sold/day', c.spd==null?'–':num(c.spd), c.sr==null?'':'sale rate '+Math.round(c.sr*100)+'%']);
   if(h.holdQ>0) cards.push(['You hold', num(h.holdQ)+' @ '+moneyTxt(h.holdAvg), 'break-even '+moneyTxt(h.holdAvg/0.95)+' · +20% '+moneyTxt(h.holdAvg*1.2/0.95)]);
   body+='<div class="cards">'+cards.map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="sub">${c[2]||''}</div></div>`).join('')+'</div>';
-  body+=`<div class="panel"><div class="chart" id="mainChart"></div><div class="legend"><span><i style="background:#61afef"></i>cheapest listing</span><span><i style="background:#8a919d"></i>median listing</span>${markers.length?'<span>▲ your buys ▼ your sales ● your Auctionator scans</span>':''}<span>${daily?'daily data (not on your tracked list)':'hourly data'}</span></div></div>`;
+  body+=`<div class="panel"><div class="chart" id="mainChart"></div><div class="legend"><span><i style="background:#61afef"></i>cheapest listing</span><span><i style="background:#8a919d"></i>median listing</span>${markers.length?'<span>▲ your buys ▼ your sales ● your Auctionator scans</span>':''}<span>${daily?'daily data (not on your tracked list)':'hourly data'}</span><span style="margin-left:auto;color:var(--faint)">scroll to zoom · drag to move · double-click to reset</span></div></div>`;
   if(tracked){
     body+='<h2>When is it cheapest?<span class="info" title="More info"><b>i</b><span class="tip">Price compared with its own 7-day average at that time (green = cheaper). Based on the last 4 weeks, your local time.</span></span></h2>';
     body+='<div class="grid2"><div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="itHour"></div></div><div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="itDay"></div></div></div>';
