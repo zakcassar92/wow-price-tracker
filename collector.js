@@ -354,6 +354,16 @@ class Collector {
         const mon = /\["([a-z])@([^@"]*)@internalData@money"\]\s*=\s*(\d+)/g;
         while ((mi = mon.exec(text))) out.money[mi[2]] = Number(mi[3]);
       }
+      // TSM often keeps a stale gold figure (0 for some characters). Bagnon (BagBrother.lua) saves each character's
+      // gold every time WoW saves, so prefer it when it's there.
+      try {
+        const bb = path.join(sv, 'BagBrother.lua');
+        if (fs.existsSync(bb)) for (const [realm, who, copper, faction] of Collector.bagnonMoney(fs.readFileSync(bb, 'utf8'))) {
+          const ks = Object.keys(out.money).filter(k => k.split(' - ')[0] === who);
+          const key = ks.find(k => k.endsWith(' - ' + realm)) || ks[0] || (copper > 0 ? `${who} - ${faction} - ${realm}` : null);
+          if (key) out.money[key] = copper;
+        }
+      } catch (e) { this.log('could not read BagBrother.lua: ' + e.message); }
       // item names from the AH Item Info addon, for items that aren't on the auction house right now
       const aii = path.join(sv, 'AHItemInfo.lua');
       if (fs.existsSync(aii)) {
@@ -370,6 +380,23 @@ class Collector {
       }
     } catch (e) { this.log('ERROR reading your WoW files: ' + e.message); }
     return out;
+  }
+
+  // BrotherBags = { [realm] = { [character] = { ..., money = n, faction = bool } } }  ->  [realm, character, copper, faction]
+  static bagnonMoney(text) {
+    const out = []; let depth = 0, realm = null, who = null, money = null, faction = 'Alliance';
+    const flush = () => { if (realm && who && money != null) out.push([realm, who, money, faction]); };
+    for (const line of text.split(/\r?\n/)) {
+      const key = (line.match(/^\s*\["([^"]*)"\]\s*=/) || [])[1];
+      if (key != null && depth === 1 && /\{\s*$/.test(line)) realm = key;
+      else if (key != null && depth === 2 && /\{\s*$/.test(line)) { who = key; money = null; faction = 'Alliance'; }
+      else if (depth === 3 && key === 'money') money = Number((line.match(/=\s*(\d+)/) || [])[1]);
+      else if (depth === 3 && key === 'faction') faction = /true/.test(line) ? 'Alliance' : 'Horde';
+      const opens = (line.match(/\{/g) || []).length, closes = (line.match(/\}/g) || []).length;
+      if (depth === 3 && depth + opens - closes === 2) { flush(); who = null; }
+      depth += opens - closes;
+    }
+    return out.filter(r => !/\*$/.test(r[1]));
   }
 
   static luaUnescape(s) {
@@ -389,6 +416,9 @@ class Collector {
       for (const l of lines.slice(1)) {
         const f = l.split(','); const m = (f[hx.itemString] || '').match(/^i:(\d+)/);
         if (!m) continue;
+        const src = 'source' in hx ? (f[hx.source] || '').trim() : '';
+        if (src && src !== 'Auction') continue;                                   // vendor trades don't count
+        if (p.kind === 'Buys' && !(Number(f[hx.price]) > 0)) continue;           // buys need a recorded price
         recs.push({ kind: p.kind, id: m[1], qty: Number(f[hx.quantity]) || 0, price: Number(f[hx.price]) || 0, time: Number(f[hx.time]) || 0 });
       }
     }

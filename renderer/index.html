@@ -17,7 +17,8 @@ header{position:sticky;top:0;z-index:5;background:#0f1115ee;backdrop-filter:blur
 .bar{max-width:1280px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .brand{font-weight:650;font-size:17px;letter-spacing:.2px}
 .brand small{color:var(--dim);font-weight:400;margin-left:8px;font-size:13px}
-nav{display:flex;gap:4px;margin-left:auto}
+nav{display:flex;gap:4px;width:100%;margin-left:-12px;order:5}
+.status{order:6}
 nav button{background:none;border:0;color:var(--dim);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}
 nav button:hover{color:var(--text);background:var(--panel)}
 nav button.on{color:var(--text);background:var(--panel2)}
@@ -102,7 +103,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
 <body>
 <header>
   <div class="bar">
-    <div class="navbtns"><button class="back" id="backBtn" title="Back (mouse back button or Alt+←)" disabled>&#x2190;</button><button class="back" id="fwdBtn" title="Forward (mouse forward button or Alt+→)" disabled>&#x2192;</button><span class="backlab" id="backLab"></span></div>
+    <div class="navbtns"><button class="back" id="backBtn" title="Back (mouse back button or Alt+←)" disabled>&#x2190;</button><button class="back" id="fwdBtn" title="Forward (mouse forward button or Alt+→)" disabled>&#x2192;</button></div>
     <div class="brand">WoW Price Tracker <small id="houseLabel"></small></div>
     <button class="upd" id="updBtn" title="Fetch the latest prices now">&#x27F3; Update now</button>
     <nav id="nav">
@@ -147,6 +148,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
   <section class="tab" id="tab-trades">
     <h2>Your trades<span class="info" title="More info"><b>i</b><span class="tip" id="tradesInfo"></span></span></h2>
     <div class="note" id="tradesNote"></div>
+    <div class="toolbar"><label style="color:var(--dim);font-size:13px;cursor:pointer"><input type="checkbox" id="tradesAll"> Show all trades (own loot, vendor, items not bought on the AH)</label></div>
     <div class="panel"><table id="tradeSummary"></table></div>
     <h2>Trade log</h2>
     <div class="panel"><table id="tradeLog"></table></div>
@@ -445,7 +447,7 @@ for(const d of DAYS){
   }
 }
 // TSM trades
-const TRADES=[]; let tsmFileTime=null; const tsmRealms=new Set();
+const ALL_TRADES=[]; let tsmFileTime=null; const tsmRealms=new Set();
 for(const part of (T.tsm||[])){
   if(part.kind==='meta'){ tsmFileTime=Number(part.lua); continue; }
   const realm=(part.key.match(/^r@([^@]*)@/)||[])[1]||'';
@@ -453,11 +455,17 @@ for(const part of (T.tsm||[])){
   const rows=parseCSV(luaUnescape(part.lua)); const h=rows.shift()||[]; const ix={}; h.forEach((k,i)=>ix[k.trim()]=i);
   for(const r of rows){
     const item=r[ix.itemString]||''; const m=item.match(/^i:(\d+)/); if(!m) continue;
-    TRADES.push({kind:part.kind, realm, id:Number(m[1]), item, qty:Number(r[ix.quantity])||0, stack:Number(r[ix.stackSize])||1,
-      price:Number(r[ix.price])||0, other:r[ix.otherPlayer]||'', player:r[ix.player]||'', time:Number(r[ix.time])||0, source:r[ix.source]||''});
+    ALL_TRADES.push({kind:part.kind, realm, id:Number(m[1]), item, qty:Number(r[ix.quantity])||0, stack:Number(r[ix.stackSize])||1,
+      price:Number(r[ix.price])||0, other:r[ix.otherPlayer]||'', player:r[ix.player]||'', time:Number(r[ix.time])||0, source:(r[ix.source]||'').trim()});
   }
 }
-TRADES.sort((a,b)=>a.time-b.time);
+ALL_TRADES.sort((a,b)=>a.time-b.time);
+// The app is about flipping: only AH buys with a recorded price, and AH sales, count for profit, holdings and charts.
+// Vendor buys/sales (e.g. a Skinning Knife from a merchant) are left out everywhere.
+const isAH = t => !t.source || t.source==='Auction';
+const TRADES = ALL_TRADES.filter(t => (t.kind==='Buys') ? (isAH(t) && t.price>0) : (t.kind==='Sales') ? isAH(t) : true);
+// items you actually bought on the auction house: the Trades tab focuses on these
+const AH_BOUGHT = new Set(TRADES.filter(t=>t.kind==='Buys').map(t=>t.id));
 // profit on each sale: matched against the earliest unsold buys of that item (FIFO), after the 5% AH cut
 { const lots=new Map();
   for(const t of TRADES){ if(t.kind!=='Buys'&&t.kind!=='Sales') continue;
@@ -580,7 +588,7 @@ function updBackBtn(){ const b=$('#backBtn'), f=$('#fwdBtn'); const st=BACK[BACK
   b.disabled=!st; f.disabled=!fs;
   b.title = st ? 'Back to '+backLabel(st)+' (mouse back button or Alt+←)' : 'Back (nothing to go back to yet)';
   f.title = fs ? 'Forward to '+backLabel(fs)+' (mouse forward button or Alt+→)' : 'Forward';
-  $('#backLab').textContent = st ? backLabel(st) : ''; saveNav(); }
+  saveNav(); }
 function showTab(t, opt){
   opt=opt||{};
   if(!opt.noHist && !(t===current.tab && t!=='item')) pushBack();
@@ -879,23 +887,26 @@ function renderTrades(){
   const note=[];
   if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
   else if(!TRADES.length) note.push('No TSM accounting records found yet.');
-  const info=['From TradeSkillMaster: sales and expiries appear only after you open the mail, and WoW saves them on /reload, logout or exit.','Profit is after the 5% AH cut, matching each sale to your earliest unsold buys of that item. Sales with no recorded buy (e.g. before TSM was enabled, or your own loot) show no profit.'];
+  try{ if(!renderTrades.init){ renderTrades.init=1; $('#tradesAll').checked=localStorage.getItem('wpt-trades-all')==='1'; } }catch(e){}
+  const info=['Shows only items you bought on the auction house, with their buys and sales. Tick <b>Show all trades</b> to see everything TSM recorded (own loot, vendor trades).','From TradeSkillMaster: sales and expiries appear only after you open the mail, and WoW saves them on /reload, logout or exit.','Profit is after the 5% AH cut, matching each sale to your earliest unsold buys of that item. Sales with no recorded buy (e.g. before TSM was enabled, or your own loot) show no profit.'];
   if(tsmRealms.size>1) info.push('Includes TSM data for: '+[...tsmRealms].map(esc).join(', ')+'.');
   $('#tradesInfo').innerHTML=info.join('<br><br>');
   $('#tradesNote').innerHTML=note.join(' '); $('#tradesNote').style.display=note.length?'':'none';
-  const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))];
-  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num">Profit</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
+  const showAll=$('#tradesAll').checked; $('#tradesAll').onchange=()=>{ try{ localStorage.setItem('wpt-trades-all', $('#tradesAll').checked?'1':''); }catch(e){} renderTrades(); };
+  const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))].filter(id=>showAll || AH_BOUGHT.has(id));
+  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
   let total=0, anyMatched=false;
   const rows=ids.map(id=>({id,h:holdings(id)})).sort((a,b)=>b.h.holdQ-a.h.holdQ || b.h.realized-a.h.realized);
   for(const {id,h:x} of rows){
     total+=x.realized; if(x.soldQty-x.unmatched>0) anyMatched=true; const now=(CAT.get(id)||{}).minp;
     let status=''; if(x.holdQ>0 && now!=null){ const be=x.holdAvg/0.95; status = now>=x.holdAvg*1.2/0.95 ? '<span class="pill sell">+20% reached</span>' : now>=be ? '<span class="pill buy">above break-even</span>' : `<span style="color:var(--red);font-size:12px">${pct(now/be-1)} vs break-even</span>`; }
-    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
+    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched),true):'–'}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
   }
-  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="4"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="5"></td></tr>`;
-  else h+='<tr><td colspan="11" class="empty">No buys or sales recorded yet.</td></tr>';
+  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="5"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="5"></td></tr>`;
+  else h+='<tr><td colspan="12" class="empty">No auction house buys recorded yet.</td></tr>';
   $('#tradeSummary').innerHTML=h+'</tbody>';
-  $('#tradeLog').innerHTML = TRADES.length ? tradeRows(TRADES.slice().reverse(), true) : '<tr><td class="empty">Nothing yet.</td></tr>';
+  const logList = showAll ? ALL_TRADES : TRADES.filter(t=>AH_BOUGHT.has(t.id));
+  $('#tradeLog').innerHTML = logList.length ? tradeRows(logList.slice().reverse(), true) : '<tr><td class="empty">Nothing yet.</td></tr>';
   document.querySelectorAll('#tradeSummary tr.row, #tradeLog tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id)));
 }
 
@@ -1072,7 +1083,7 @@ function renderPerformance(){
     const r=sum(mine), cost=mine.reduce((x,t)=>x+costOf(t),0), soldQ=mine.reduce((x,t)=>x+t.matched,0);
     let u=null; if(h.holdQ>0){ invested+=h.holdQ*h.holdAvg; if(price!=null){ u=h.holdQ*(price*0.95-h.holdAvg); unreal+=u; } else unpriced++; }
     if(!soldQ && !(h.holdQ>0)) continue;
-    rows.push({id, name:nameOf(id), soldQ, realised:soldQ?r:null, ret: cost? r/cost : null, holdQ:h.holdQ, holdAvg:h.holdAvg, now:price, unreal:u, total:(soldQ?r:0)+(u||0)});
+    rows.push({id, name:nameOf(id), soldQ, realised:soldQ?r:null, each:soldQ?r/soldQ:null, ret: cost? r/cost : null, holdQ:h.holdQ, holdAvg:h.holdAvg, now:price, unreal:u, total:(soldQ?r:0)+(u||0)});
   }
   const wins=matched.filter(t=>t.profit>0).length;
   $('#perfNote').innerHTML = !T.settings.sv ? '<span style="color:var(--red)">Your WoW folder isn\'t set, so there are no trades to show. Set it in Settings.</span>' : !TRADES.length ? 'No TSM buys or sales recorded yet.' : '';
@@ -1111,10 +1122,10 @@ function renderPerformance(){
   // by item
   const val=(r,k)=>k==='name'?r.name:r[k];
   rows.sort((a,b)=>{ const x=val(a,perfSort.key), y=val(b,perfSort.key); if(x==null&&y==null) return 0; if(x==null) return 1; if(y==null) return -1; return (typeof x==='string'?x.localeCompare(y):x-y)*perfSort.dir; });
-  const cols=[['Item','name'],['Sold','soldQ',1],['Realised','realised',1],['Return','ret',1],['Holding','holdQ',1],['Avg cost','holdAvg',1],['Now','now',1],['Unrealised','unreal',1],['Total','total',1]];
+  const cols=[['Item','name'],['Sold','soldQ',1],['Profit/ea','each',1],['Profit (all time)','realised',1],['Return','ret',1],['Holding','holdQ',1],['Avg cost','holdAvg',1],['Now','now',1],['Unrealised','unreal',1],['Total','total',1]];
   let h='<thead><tr>'+cols.map(c=>`<th class="${c[2]?'num':''}" data-k="${c[1]}">${c[0]}${perfSort.key===c[1]?(perfSort.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>';
-  h+= rows.length ? rows.map(r=>`<tr class="row" data-id="${r.id}"><td>${nameHtml(r.id)}</td><td class="num">${r.soldQ?num(r.soldQ):'–'}</td><td class="num">${pnl(r.realised)}</td><td class="num">${r.ret==null?'–':`<span style="color:${r.ret>=0?'var(--green)':'var(--red)'}">${pct(r.ret,0)}</span>`}</td><td class="num">${r.holdQ?num(r.holdQ):'–'}</td><td class="num">${r.holdQ?money(r.holdAvg):'–'}</td><td class="num">${money(r.now)}</td><td class="num">${pnl(r.unreal)}</td><td class="num">${pnl(r.total,true)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty" style="padding:16px">No buys or sales recorded yet.</td></tr>';
-  if(rows.length) h+=`<tr><td style="font-weight:650">Total</td><td></td><td class="num">${pnl(realised,true)}</td><td></td><td></td><td></td><td></td><td class="num">${pnl(unreal,true)}</td><td class="num">${pnl(realised+unreal,true)}</td></tr>`;
+  h+= rows.length ? rows.map(r=>`<tr class="row" data-id="${r.id}"><td>${nameHtml(r.id)}</td><td class="num">${r.soldQ?num(r.soldQ):'–'}</td><td class="num">${pnl(r.each)}</td><td class="num">${pnl(r.realised)}</td><td class="num">${r.ret==null?'–':`<span style="color:${r.ret>=0?'var(--green)':'var(--red)'}">${pct(r.ret,0)}</span>`}</td><td class="num">${r.holdQ?num(r.holdQ):'–'}</td><td class="num">${r.holdQ?money(r.holdAvg):'–'}</td><td class="num">${money(r.now)}</td><td class="num">${pnl(r.unreal)}</td><td class="num">${pnl(r.total,true)}</td></tr>`).join('') : '<tr><td colspan="10" class="empty" style="padding:16px">No buys or sales recorded yet.</td></tr>';
+  if(rows.length) h+=`<tr><td style="font-weight:650">Total</td><td></td><td></td><td class="num">${pnl(realised,true)}</td><td></td><td></td><td></td><td></td><td class="num">${pnl(unreal,true)}</td><td class="num">${pnl(realised+unreal,true)}</td></tr>`;
   const tb=$('#perfItems'); tb.innerHTML=h+'</tbody>';
   document.querySelectorAll('#perfItems tr.row, #perfBest tr.row').forEach(tr=>tr.onclick=()=>openItem(+tr.dataset.id));
   tb.querySelectorAll('th').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(perfSort.key===k) perfSort.dir*=-1; else perfSort={key:k,dir:k==='name'?1:-1}; renderPerformance(); });
