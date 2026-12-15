@@ -132,7 +132,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
       <div class="panel"><div class="note" style="margin-top:0">By hour of day</div><div class="bars" id="shopHour"></div></div>
       <div class="panel"><div class="note" style="margin-top:0">By day of week</div><div class="bars" id="shopDay"></div></div>
     </div>
-    <div class="panel" style="margin-top:14px"><div class="note" style="margin-top:0">Day × hour<span class="info" title="More info"><b>i</b><span class="tip">Each cell is an hour of the week. Green = items are usually cheaper then. The number = how many tracked items are at least 3% below their usual price at that time.</span></span></div><div class="heat" id="shopHeat"></div></div>
+    <div class="panel" style="margin-top:14px"><div class="note" style="margin-top:0">Day × hour: items in the buy zone<span class="info" title="More info"><b>i</b><span class="tip">Each cell is an hour of the week (your local time). The number = about how many of your tracked items are usually in their <b>buy zone</b> then (at or under the cheapest 20% of the week before). Greener = more items to buy. Hover a cell to see which items. Based on the last 4 weeks.</span></span></div><div class="heat" id="shopHeat"></div></div>
   </section>
 
   <section class="tab" id="tab-item">
@@ -529,7 +529,23 @@ function stats(id){
   st.enough = idx.length >= 24;
   st.zone = !st.enough||st.now==null ? null : st.now<=st.buy ? 'buy' : st.now>=st.post ? 'sell' : null;
   st.prof = relProfile(s, 28);
+  st.bz = buyZoneProfile(s, 28);
   return st;
+}
+// how often an item is in its buy zone at each hour of the week (local time).
+// Buy zone at a moment = price at or under the cheapest 20% of the 7 days before it (the same rule as "Buy under").
+function buyZoneProfile(s, days){
+  const end=s.t.length? s.t[s.t.length-1]:0, from=end-days*DAY;
+  const cell=Array.from({length:168},()=>[0,0]);   // [in buy zone, points]
+  let lo=0;
+  for(let i=0;i<s.t.length;i++){ const t=s.t[i], v=s.minp[i]; if(v==null) continue;
+    while(s.t[lo] < t-7*DAY) lo++;
+    if(t<from) continue;
+    const win=[]; for(let j=lo;j<i;j++) if(s.minp[j]!=null) win.push(s.minp[j]);
+    if(win.length<48) continue;
+    const q=quantile(win,0.2); const d=new Date(t*1000); const c=cell[d.getDay()*24+d.getHours()];
+    c[1]++; if(v<=q) c[0]++; }
+  return {frac:cell.map(c=>c[1]>=1? c[0]/c[1] : null), n:cell.map(c=>c[1])};
 }
 // relative price of each point vs median of points within ±84h (removes trend), profiles by local hour/weekday
 function relProfile(s, days){
@@ -666,16 +682,20 @@ function shopTimes(){
   if(!profs.length){ ['#shopHour','#shopDay'].forEach(s=>$(s).innerHTML='<div class="empty" style="padding:10px">Needs about 2 days of data.</div>'); $('#shopHeat').innerHTML=''; return; }
   bars($('#shopHour'), hr, Array.from({length:24},(_,h)=>h%3===0?hourLabel(h):''));
   bars($('#shopDay'), wd, WD);
-  // heat: count of items >=3% below at each cell, coloured by average
+  // heat: how many tracked items are usually in their buy zone at each hour of the week
+  const bzs=[...STATS.entries()].filter(([id,st])=>st.bz);
+  const cells=[]; let vmax=0.5;
+  for(let k=0;k<168;k++){ let sum=0, items=0; const who=[];
+    for(const [id,st] of bzs){ const f=st.bz.frac[k]; if(f==null) continue; items++; sum+=f; if(f>=0.5) who.push([nameOf(id),f]); }
+    cells.push(items? {sum,items,who:who.sort((a,b)=>b[1]-a[1])} : null); if(items) vmax=Math.max(vmax,sum); }
   let h='<div class="lab"></div>'+Array.from({length:24},(_,i)=>`<div class="hl">${i%3===0?hourLabel(i):''}</div>`).join('');
   for(let w=0;w<7;w++){
     h+=`<div class="lab">${WD[w]}</div>`;
-    for(let hh=0;hh<24;hh++){
-      const vals=profs.map(p=>p.cell[w*24+hh]).filter(v=>v!=null);
-      if(!vals.length){ h+='<div style="background:#1f232b"></div>'; continue; }
-      const a=vals.reduce((x,y)=>x+y,0)/vals.length; const cnt=vals.filter(v=>v<=-0.03).length;
-      h+=`<div title="${WD[w]} ${hourLabel(hh)}: average ${pct(a,1)}, ${cnt} of ${vals.length} items 3%+ cheaper" style="background:${heatColor(a)}">${cnt||''}</div>`;
-    }
+    for(let hh=0;hh<24;hh++){ const c=cells[w*24+hh];
+      if(!c){ h+='<div style="background:#1f232b"></div>'; continue; }
+      const n=Math.round(c.sum), k=c.sum/vmax;
+      const tip=`${WD[w]} ${hourLabel(hh)}: about ${n} of ${c.items} tracked items in their buy zone`+(c.who.length?' · usually in it: '+c.who.slice(0,8).map(x=>x[0]+' ('+Math.round(x[1]*100)+'%)').join(', '):'');
+      h+=`<div title="${esc(tip)}" style="background:rgba(108,192,112,${(0.08+0.92*k).toFixed(2)})">${n||''}</div>`; }
   }
   $('#shopHeat').innerHTML=h;
 }
