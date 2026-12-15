@@ -371,6 +371,9 @@ class Collector {
         const blk = /\[(\d+)\]\s*=\s*\{([^{}]*)\}/g; let mb;
         while ((mb = blk.exec(t))) { const nm = mb[2].match(/\["n"\]\s*=\s*"((?:[^"\\]|\\.)*)"/); if (nm) out.names[mb[1]] = nm[1].replace(/\\(.)/g, '$1'); }
       }
+      // Exact AH purchase log from AH Item Info 1.1+ (TSM loses part of some buys from several sellers).
+      // From the moment that log starts, it replaces TSM's auction house buys; TSM still supplies sales and older buys.
+      try { this.mergeBuyLog(out, fs.existsSync(aii) ? fs.readFileSync(aii, 'utf8') : ''); } catch (e) { this.log('could not read the AH Item Info buy log: ' + e.message); }
       const sdir = path.join(sv, 'Auction snapshots');
       if (fs.existsSync(sdir)) {
         for (const f of fs.readdirSync(sdir).filter(f => /^Auctionator scan .*\.csv$/.test(f)).sort()) {
@@ -397,6 +400,27 @@ class Collector {
       depth += opens - closes;
     }
     return out.filter(r => !/\*$/.test(r[1]));
+  }
+
+  // AHItemInfoDB.buyLogStart = t, AHItemInfoDB.buyLog = { "time,itemID,qty,unit,paid,kind,character,quoted", ... }
+  mergeBuyLog(out, text) {
+    const start = Number((text.match(/\["buyLogStart"\]\s*=\s*(\d+)/) || [])[1]);
+    if (!start) return;
+    const lines = [];
+    const blk = text.match(/\["buyLog"\]\s*=\s*\{([^{}]*)\}/);
+    if (blk) for (const m of blk[1].matchAll(/"(\d+),(\d+),(\d+),(\d+),(\d+),(\w+),([^",]*)(?:,[^"]*)?"/g)) {
+      const [, t, id, qty, unit, , , who] = m;
+      lines.push([`i:${id}`, qty, qty, unit, 'AH (exact log)', who.replace(/-.*/, ''), t, 'Auction'].join(','));
+    }
+    for (const p of out.tsmParts) {
+      if (p.kind !== 'Buys') continue;
+      const rows = p.lua.split('\\n'); const head = rows[0].split(','); const ti = head.indexOf('time'), si = head.indexOf('source');
+      p.lua = [rows[0], ...rows.slice(1).filter(r => { const f = r.split(','); const src = si >= 0 ? (f[si] || '').trim() : 'Auction';
+        return !(Number(f[ti]) >= start && (src === 'Auction' || src === '')); })].join('\\n');
+    }
+    const realm = ((out.tsmParts.find(p => p.kind === 'Buys') || {}).key || '').match(/^r@([^@]*)@/);
+    out.tsmParts.push({ key: `r@${realm ? realm[1] : 'PvP'}@ahinfo@csvBuys`, kind: 'Buys', lua: ['itemString,stackSize,quantity,price,otherPlayer,player,time,source', ...lines].join('\\n') });
+    out.buyLogStart = start;
   }
 
   static luaUnescape(s) {
