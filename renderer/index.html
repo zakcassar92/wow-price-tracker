@@ -18,7 +18,6 @@ header{position:sticky;top:0;z-index:5;background:#0f1115ee;backdrop-filter:blur
 .brand{font-weight:650;font-size:17px;letter-spacing:.2px}
 .brand small{color:var(--dim);font-weight:400;margin-left:8px;font-size:13px}
 nav{display:flex;gap:4px;width:100%;margin-left:-12px;order:5}
-.status{order:6}
 nav button{background:none;border:0;color:var(--dim);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}
 nav button:hover{color:var(--text);background:var(--panel)}
 nav button.on{color:var(--text);background:var(--panel2)}
@@ -32,7 +31,7 @@ nav button.on{color:var(--text);background:var(--panel2)}
 .clr{background:none;border:1px solid var(--line);color:var(--dim);border-radius:7px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
 .clr:hover{color:var(--text);border-color:var(--red)}
 .upd:disabled{background:#2a3b2f;color:#9fc7a8;cursor:default}
-.status{font-size:12.5px;color:var(--dim);width:100%;display:flex;gap:14px;flex-wrap:wrap}
+.status{font-size:12.5px;color:var(--dim);display:flex;gap:4px 14px;flex-wrap:wrap;flex:1;min-width:300px}
 .status .warn{color:var(--red)}
 main{max-width:1280px;margin:0 auto;padding:18px}
 section.tab{display:none} section.tab.on{display:block}
@@ -883,6 +882,12 @@ function tradeRows(list, withItem){
   for(const t of list){ const L=label[t.kind]||[t.kind,'']; h+=`<tr class="${withItem?'row':''}" data-id="${t.id}"><td>${fmtTime(t.time)}</td><td style="color:${L[1]}">${L[0]}</td>${withItem?`<td>${nameHtml(t.id)}</td>`:''}<td class="num">${num(t.qty)}</td><td class="num">${t.price?money(t.price):'–'}</td><td class="num">${t.price?money(t.price*t.qty,true):'–'}</td><td class="num">${prof(t)[0]}</td><td class="num">${prof(t)[1]}</td><td style="color:var(--dim)">${esc(t.other)}</td></tr>`; }
   return h+'</tbody>';
 }
+// total of an item across every character's bags, bank, mail and auctions (from TSM)
+const INV_TOTAL=new Map(); for(const part of (T.inventory||[])) for(const [id,q] of Object.entries(part.items)) INV_TOTAL.set(+id,(INV_TOTAL.get(+id)||0)+q);
+function haveCell(id, holdQ){ if(!(T.inventory||[]).length) return '–'; const n=INV_TOTAL.get(id)||0; holdQ=holdQ||0;
+  if(n===holdQ) return n?num(n):'–';
+  const tip = n>holdQ ? `${n-holdQ} more than you bought: own loot or crafted` : `${holdQ-n} fewer than Holding: sold or used but TSM hasn't recorded it yet (collect your mail, then /reload)`;
+  return `<span style="color:${n>holdQ?'var(--dim)':'var(--red)'}" title="${tip}">${num(n)}</span>`; }
 function renderTrades(){
   const note=[];
   if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
@@ -894,16 +899,16 @@ function renderTrades(){
   $('#tradesNote').innerHTML=note.join(' '); $('#tradesNote').style.display=note.length?'':'none';
   const showAll=$('#tradesAll').checked; $('#tradesAll').onchange=()=>{ try{ localStorage.setItem('wpt-trades-all', $('#tradesAll').checked?'1':''); }catch(e){} renderTrades(); };
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))].filter(id=>showAll || AH_BOUGHT.has(id));
-  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num">Holding</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
+  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num" title="Bought on the AH and not sold yet (first in, first out)">Holding</th><th class="num" title="What TSM saw in your bags, bank, mail and auctions on all characters. More than Holding = own loot or crafted; less = sold but not in TSM yet (collect the mail, then /reload)">You have</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
   let total=0, anyMatched=false;
   const rows=ids.map(id=>({id,h:holdings(id)})).sort((a,b)=>b.h.holdQ-a.h.holdQ || b.h.realized-a.h.realized);
   for(const {id,h:x} of rows){
     total+=x.realized; if(x.soldQty-x.unmatched>0) anyMatched=true; const now=(CAT.get(id)||{}).minp;
     let status=''; if(x.holdQ>0 && now!=null){ const be=x.holdAvg/0.95; status = now>=x.holdAvg*1.2/0.95 ? '<span class="pill sell">+20% reached</span>' : now>=be ? '<span class="pill buy">above break-even</span>' : `<span style="color:var(--red);font-size:12px">${pct(now/be-1)} vs break-even</span>`; }
-    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched),true):'–'}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
+    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched),true):'–'}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${haveCell(id,x.holdQ)}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
   }
-  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="5"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="5"></td></tr>`;
-  else h+='<tr><td colspan="12" class="empty">No auction house buys recorded yet.</td></tr>';
+  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="5"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="6"></td></tr>`;
+  else h+='<tr><td colspan="13" class="empty">No auction house buys recorded yet.</td></tr>';
   $('#tradeSummary').innerHTML=h+'</tbody>';
   const logList = showAll ? ALL_TRADES : TRADES.filter(t=>AH_BOUGHT.has(t.id));
   $('#tradeLog').innerHTML = logList.length ? tradeRows(logList.slice().reverse(), true) : '<tr><td class="empty">Nothing yet.</td></tr>';

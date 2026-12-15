@@ -269,4 +269,17 @@ app.whenReady().then(() => {
   catchUp();
   scheduleNext();
   powerMonitor.on('resume', () => { setTimeout(() => { catchUp(); scheduleNext(); blizzardTick(); }, 20000); });
+  setInterval(watchWowSaves, 15 * 1000);
 });
+
+// WoW writes addon files (TSM trades and inventory, Bagnon gold) on /reload, logout or exit.
+// Refresh the window when they change, so trades and holdings show up without waiting for the next price update.
+let wowSeen = null;
+function watchWowSaves() {
+  try {
+    const sv = collector.findSavedVariables(collector.settings()); if (!sv) return;
+    const sig = ['TradeSkillMaster.lua', 'BagBrother.lua'].map(f => { try { return fs.statSync(path.join(sv, f)).mtimeMs; } catch (e) { return 0; } }).join('|');
+    if (wowSeen !== null && sig !== wowSeen) { collector.log('WoW saved your addon files: refreshing trades and inventory'); send('updated', { ok: true, source: 'wow' }); }
+    wowSeen = sig;
+  } catch (e) { }
+}
