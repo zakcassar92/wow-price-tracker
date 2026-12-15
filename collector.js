@@ -459,11 +459,13 @@ class Collector {
     return `${cp}c`;
   }
   alertConfig() {
-    const cfg = { ntfy_server: 'https://ntfy.sh', ntfy_topic: '', holdings: 'on', deals: 'on', deal_discount: '30', deal_min_sold_per_day: '150', deal_min_sale_rate: '50', deal_min_price: '10s', quiet_hours: '', targets: [], errors: [] };
+    const cfg = { ntfy_server: 'https://ntfy.sh', ntfy_topic: '', holdings: 'on', deals: 'on', deal_discount: '30', deal_min_sold_per_day: '150', deal_min_sale_rate: '50', deal_min_price: '10s', quiet_hours: '', targets: [], errors: [], holdModes: {} };
     for (const raw of this.read(this.file('alerts.txt')).split(/\r?\n/)) {
       const t = raw.trim(); if (!t || t.startsWith('#')) continue;
       let m = t.match(/^(\d+)\s+(below|under|above|over)\s+([0-9gsc.\s]+?)\s*(#.*)?$/i);
       if (m) { const p = Collector.parseMoney(m[3]); if (p == null) cfg.errors.push(t); else cfg.targets.push({ id: m[1], dir: /above|over/i.test(m[2]) ? 'above' : 'below', price: p }); continue; }
+      m = t.match(/^hold\s+(\d+)\s+(be|20)\b/i);
+      if (m) { cfg.holdModes[m[1]] = m[2].toLowerCase(); continue; }
       m = t.match(/^([a-z_]+)\s*=\s*([^#]*?)\s*(#.*)?$/i);
       if (m) { cfg[m[1]] = m[2]; continue; }
       cfg.errors.push(t);
@@ -529,8 +531,11 @@ class Collector {
         const price = c.minp, be = h.avg / 0.95, t20 = h.avg * 1.2 / 0.95;
         const base = `hold|${h.id}|${Math.round(h.qty)}|${Math.round(h.avg)}`, k20 = base + '|20', kbe = base + '|be';
         const txt = `You hold ${nn(h.qty)} @ ${fm(h.avg)} · BE ${fm(be)} · +20% ${fm(t20)}`;
-        if (price >= t20 && !state.has(k20)) { send.push([`${c.name} ${fm(price)} - +20% hit`, `Now ${fm(price)} · ${txt}`, url(h.id), 'moneybag', [k20, kbe]]); }
-        else if (price >= be && !state.has(kbe)) { send.push([`${c.name} ${fm(price)} - above break-even`, `Now ${fm(price)} · ${txt}`, url(h.id), 'chart_with_upwards_trend', [kbe]]); }
+        const mode = (cfg.holdModes || {})[h.id];   // 'be' = get out at break-even, '20' = only +20%, none = both
+        if (mode === 'be') {
+          if (price >= be && !state.has(kbe)) send.push([`SELL ${c.name} ${fm(price)} - back to break-even`, `Sell your ${nn(h.qty)} now to get out without a loss · ${txt}`, url(h.id), 'rotating_light', [kbe, k20]]);
+        } else if (price >= t20 && !state.has(k20)) { send.push([`${c.name} ${fm(price)} - +20% hit`, `Now ${fm(price)} · ${txt}`, url(h.id), 'moneybag', [k20, kbe]]); }
+        else if (mode !== '20' && price >= be && !state.has(kbe)) { send.push([`${c.name} ${fm(price)} - above break-even`, `Now ${fm(price)} · ${txt}`, url(h.id), 'chart_with_upwards_trend', [kbe]]); }
         if (price < be * 0.97) state.delete(kbe);
         if (price < t20 * 0.97) state.delete(k20);
       }

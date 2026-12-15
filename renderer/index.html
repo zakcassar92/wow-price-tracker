@@ -77,6 +77,8 @@ input[type=search]{min-width:320px}
 .seg{display:inline-flex;background:var(--panel2);border-radius:8px;padding:2px}
 .seg button{background:none;border:0;color:var(--dim);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}
 .seg button.on{background:#323846;color:var(--text)}
+.seg.hm button{font-size:12px;padding:3px 8px}
+.seg.hm button.on{background:#3d3420;color:var(--gold)}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:6px 11px;cursor:pointer;font:inherit;font-size:13px}
 .btn:hover{border-color:#465063}
 .chart{position:relative;width:100%}
@@ -882,13 +884,40 @@ function tradeRows(list, withItem){
   for(const t of list){ const L=label[t.kind]||[t.kind,'']; h+=`<tr class="${withItem?'row':''}" data-id="${t.id}"><td>${fmtTime(t.time)}</td><td style="color:${L[1]}">${L[0]}</td>${withItem?`<td>${nameHtml(t.id)}</td>`:''}<td class="num">${num(t.qty)}</td><td class="num">${t.price?money(t.price):'–'}</td><td class="num">${t.price?money(t.price*t.qty,true):'–'}</td><td class="num">${prof(t)[0]}</td><td class="num">${prof(t)[1]}</td><td style="color:var(--dim)">${esc(t.other)}</td></tr>`; }
   return h+'</tbody>';
 }
-// total of an item across every character's bags, bank, mail and auctions (from TSM)
-const INV_TOTAL=new Map(); for(const part of (T.inventory||[])) for(const [id,q] of Object.entries(part.items)) INV_TOTAL.set(+id,(INV_TOTAL.get(+id)||0)+q);
-function haveCell(id, holdQ){ if(!(T.inventory||[]).length) return '–'; const n=INV_TOTAL.get(id)||0; holdQ=holdQ||0;
-  if(n===holdQ) return n?num(n):'–';
-  const tip = n>holdQ ? `${n-holdQ} more than you bought: own loot or crafted` : `${holdQ-n} fewer than Holding: sold or used but TSM hasn't recorded it yet (collect your mail, then /reload)`;
-  return `<span style="color:${n>holdQ?'var(--dim)':'var(--red)'}" title="${tip}">${num(n)}</span>`; }
+// ---- per-item holdings alert mode, saved in alerts.txt as "hold <id> be|20" ----
+//  be  = you just want out: alert "sell now" as soon as it's back to break-even
+//  20  = only alert at +20% profit
+//  (none) = both alerts, as before
+function holdModes(){ const m=new Map(); for(const l of String(T.alertsTxt||'').split(/\r?\n/)){ const x=l.trim().match(/^hold\s+(\d+)\s+(be|20)\b/i); if(x) m.set(+x[1], x[2].toLowerCase()); } return m; }
+async function setHoldMode(id, mode){
+  if(typeof alDirty!=='undefined' && alDirty){ toast('Save or undo your changes on the Alerts tab first'); return; }
+  const a=parseAlerts(T.alertsTxt||''); a.holdModes=holdModes();
+  if(mode) a.holdModes.set(id, mode); else a.holdModes.delete(id);
+  const text=buildAlerts(a); await window.api.saveAlerts(text); T.alertsTxt=text;
+  if(typeof AL!=='undefined' && AL) AL=null;   // Alerts tab re-reads the file next time
+  toast(mode==='be' ? `${nameOf(id)}: you'll get a SELL alert when it's back to break-even` : mode==='20' ? `${nameOf(id)}: alert only at +20% profit` : `${nameOf(id)}: alerts at break-even and +20%`);
+  renderTrades();
+}
+// ---- Trades summary columns: drag a heading to move it; the order is remembered ----
+const TRADE_COLS=[
+  {k:'item', l:'Item', cell:(id,x)=>nameHtml(id)},
+  {k:'bought', l:'Bought', n:1, cell:(id,x)=>num(x.boughtQty)},
+  {k:'hold', l:'Holding', n:1, t:'Bought on the AH and not sold yet. Cost = your average cost per item', cell:(id,x)=>x.holdQ?num(x.holdQ):'–'},
+  {k:'avgbuy', l:'Avg buy', n:1, cell:(id,x)=>money(x.avgBuy)},
+  {k:'sold', l:'Sold', n:1, cell:(id,x)=>num(x.soldQty)+(x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:'')},
+  {k:'avgsale', l:'Avg sale', n:1, cell:(id,x)=>money(x.avgSell)},
+  {k:'each', l:'Profit/ea', n:1, t:'Average profit per item sold, after the 5% AH cut', cell:(id,x)=>x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched)):'–'},
+  {k:'profit', l:'Profit', n:1, t:'All-time profit on this item, after the 5% AH cut', cell:(id,x)=>x.soldQty-x.unmatched>0?money(x.realized):'–', total:1},
+  {k:'be', l:'Break-even', n:1, cell:(id,x)=>x.holdQ?money(x.holdAvg/0.95):'–'},
+  {k:'t20', l:'+20% price', n:1, cell:(id,x)=>x.holdQ?money(x.holdAvg*1.2/0.95):'–'},
+  {k:'now', l:'Now', n:1, cell:(id,x,c)=>money(c.now)},
+  {k:'status', l:'', cell:(id,x,c)=>c.status},
+  {k:'alert', l:'Alert at', t:'Which holdings alert you get for this item. Break-even = you want out: the alert tells you to sell as soon as the price is back to break-even. +20% = only alert at +20% profit. Click the lit one again for both (the default).', cell:(id,x,c)=>x.holdQ? `<span class="seg hm"><button data-hm="be" data-id="${id}" class="${c.mode==='be'?'on':''}" title="Get out at break-even: alert says SELL when it's back to break-even">Break-even</button><button data-hm="20" data-id="${id}" class="${c.mode==='20'?'on':''}" title="Only alert at +20% profit">+20%</button></span>` : ''},
+];
+function tradeColOrder(){ let o=[]; try{ o=JSON.parse(localStorage.getItem('wpt-trade-cols')||'[]'); }catch(e){}
+  const keys=TRADE_COLS.map(c=>c.k); o=o.filter(k=>keys.includes(k)); for(const k of keys) if(!o.includes(k)){ const i=keys.indexOf(k); o.splice(Math.min(i,o.length),0,k); } return o.map(k=>TRADE_COLS.find(c=>c.k===k)); }
 function renderTrades(){
+  const HM=holdModes();
   const note=[];
   if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
   else if(!TRADES.length) note.push('No TSM accounting records found yet.');
@@ -899,17 +928,31 @@ function renderTrades(){
   $('#tradesNote').innerHTML=note.join(' '); $('#tradesNote').style.display=note.length?'':'none';
   const showAll=$('#tradesAll').checked; $('#tradesAll').onchange=()=>{ try{ localStorage.setItem('wpt-trades-all', $('#tradesAll').checked?'1':''); }catch(e){} renderTrades(); };
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))].filter(id=>showAll || AH_BOUGHT.has(id));
-  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num" title="Bought on the AH and not sold yet. Cost = your average cost per item">Holding</th><th class="num" title="What TSM saw in your bags, bank, mail and auctions on all characters. More than Holding = own loot or crafted; less = sold but not in TSM yet (collect the mail, then /reload)">You have</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
+  const cols=tradeColOrder();
+  let h='<thead><tr>'+cols.map(c=>`<th draggable="true" data-col="${c.k}" class="${c.n?'num':''}" title="${esc((c.t?c.t+' · ':'')+'Drag to move this column')}" style="cursor:grab">${c.l}</th>`).join('')+'</tr></thead><tbody>';
   let total=0, anyMatched=false;
   const rows=ids.map(id=>({id,h:holdings(id)})).sort((a,b)=>b.h.holdQ-a.h.holdQ || b.h.realized-a.h.realized);
   for(const {id,h:x} of rows){
-    total+=x.realized; if(x.soldQty-x.unmatched>0) anyMatched=true; const now=(CAT.get(id)||{}).minp;
-    let status=''; if(x.holdQ>0 && now!=null){ const be=x.holdAvg/0.95; status = now>=x.holdAvg*1.2/0.95 ? '<span class="pill sell">+20% reached</span>' : now>=be ? '<span class="pill buy">above break-even</span>' : `<span style="color:var(--red);font-size:12px">${pct(now/be-1)} vs break-even</span>`; }
-    h+=`<tr class="row" data-id="${id}"><td>${nameHtml(id)}</td><td class="num">${num(x.boughtQty)}</td><td class="num">${money(x.avgBuy)}</td><td class="num">${num(x.soldQty)}${x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:''}</td><td class="num">${money(x.avgSell)}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched),true):'–'}</td><td class="num">${x.soldQty-x.unmatched>0?money(x.realized,true):'–'}</td><td class="num">${x.holdQ||'–'}</td><td class="num">${haveCell(id,x.holdQ)}</td><td class="num">${x.holdQ?money(x.holdAvg/0.95):'–'}</td><td class="num">${x.holdQ?money(x.holdAvg*1.2/0.95):'–'}</td><td class="num">${money(now)}</td><td>${status}</td></tr>`;
+    total+=x.realized; if(x.soldQty-x.unmatched>0) anyMatched=true; const now=(CAT.get(id)||{}).minp, mode=HM.get(id);
+    let status=''; if(x.holdQ>0 && now!=null){ const be=x.holdAvg/0.95, t20=x.holdAvg*1.2/0.95;
+      status = mode==='be' && now>=be ? '<span class="pill sell">sell now: back to break-even</span>'
+        : now>=t20 ? '<span class="pill sell">+20% reached</span>' : now>=be ? '<span class="pill buy">above break-even</span>' : `<span style="color:var(--red);font-size:12px">${pct(now/be-1)} vs break-even</span>`; }
+    const ctx={now,status,mode};
+    h+=`<tr class="row" data-id="${id}">`+cols.map(c=>`<td class="${c.n?'num':''}">${c.cell(id,x,ctx)}</td>`).join('')+'</tr>';
   }
-  if(rows.length) h+=`<tr><td style="font-weight:600">Total profit</td><td colspan="5"></td><td class="num" style="font-weight:600">${anyMatched?money(total,true):'–'}</td><td colspan="6"></td></tr>`;
-  else h+='<tr><td colspan="13" class="empty">No auction house buys recorded yet.</td></tr>';
-  $('#tradeSummary').innerHTML=h+'</tbody>';
+  if(rows.length) h+='<tr>'+cols.map((c,i)=>c.total?`<td class="num" style="font-weight:600">${anyMatched?money(total):'–'}</td>`:i===0?'<td style="font-weight:600">Total profit</td>':'<td></td>').join('')+'</tr>';
+  else h+=`<tr><td colspan="${cols.length}" class="empty">No auction house buys recorded yet.</td></tr>`;
+  const tbl=$('#tradeSummary'); tbl.innerHTML=h+'</tbody>';
+  tbl.querySelectorAll('[data-hm]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=+b.dataset.id, m=b.dataset.hm; setHoldMode(id, HM.get(id)===m ? null : m); });
+  let drag=null;
+  tbl.querySelectorAll('th[data-col]').forEach(th=>{
+    th.ondragstart=e=>{ drag=th.dataset.col; e.dataTransfer.effectAllowed='move'; };
+    th.ondragover=e=>{ e.preventDefault(); th.style.boxShadow='inset 2px 0 0 var(--blue)'; };
+    th.ondragleave=()=>{ th.style.boxShadow=''; };
+    th.ondrop=e=>{ e.preventDefault(); th.style.boxShadow=''; const to=th.dataset.col; if(!drag||drag===to) return;
+      const o=tradeColOrder().map(c=>c.k); o.splice(o.indexOf(drag),1); o.splice(o.indexOf(to),0,drag);
+      try{ localStorage.setItem('wpt-trade-cols', JSON.stringify(o)); }catch(err){} renderTrades(); };
+  });
   const logList = showAll ? ALL_TRADES : TRADES.filter(t=>AH_BOUGHT.has(t.id));
   $('#tradeLog').innerHTML = logList.length ? tradeRows(logList.slice().reverse(), true) : '<tr><td class="empty">Nothing yet.</td></tr>';
   document.querySelectorAll('#tradeSummary tr.row, #tradeLog tr.row').forEach(tr=>tr.onclick=()=>openItem(Number(tr.dataset.id)));
@@ -955,15 +998,16 @@ function parseMoneyTxt(t){
 }
 const AL_DEFAULT={ntfy_topic:'',ntfy_server:'https://ntfy.sh',quiet_hours:'',desktop_alerts:'on',holdings:'on',deals:'on',deal_discount:'30',deal_min_sold_per_day:'150',deal_min_sale_rate:'50',deal_min_price:'10s'};
 function parseAlerts(text){
-  const cfg=Object.assign({},AL_DEFAULT), targets=[], extra=[];
+  const cfg=Object.assign({},AL_DEFAULT), targets=[], extra=[], holdLines=[];
   for(const raw of String(text||'').split(/\r?\n/)){
     const t=raw.trim(); if(!t||t.startsWith('#')) continue;
     let m=t.match(/^(\d+)\s+(below|under|above|over)\s+([0-9gsc.\s]+?)\s*(#.*)?$/i);
     if(m){ const p=parseMoneyTxt(m[3]); if(p!=null) targets.push({id:+m[1],dir:/above|over/i.test(m[2])?'above':'below',price:p,note:m[4]?m[4].replace(/^#\s*/,'').trim():''}); continue; }
+    if(/^hold\s+\d+\s+(be|20)\b/i.test(t)){ holdLines.push(t); continue; }
     m=t.match(/^([a-z_]+)\s*=\s*([^#]*?)\s*(#.*)?$/i);
     if(m){ if(m[1] in AL_DEFAULT) cfg[m[1]]=m[2]; else extra.push(t); }
   }
-  return {cfg,targets,extra};
+  return {cfg,targets,extra,holdLines};
 }
 function buildAlerts(a){
   const c=a.cfg, L=[];
@@ -974,7 +1018,11 @@ function buildAlerts(a){
     '# Show alerts as Windows notifications on this PC too (on/off)','desktop_alerts = '+(c.desktop_alerts||'on'),'',
     '# ---- Your price targets ----','# One per line:  <item ID> below <price>   or   <item ID> above <price>    # note','# Prices like 0.50g, 1.2g, 50s or 1g20s.');
   for(const t of a.targets){ const name=nameOf(t.id); const note=(t.note||name).replace(/[\r\n#]/g,' '); L.push(`${t.id} ${t.dir} ${moneyTxt(t.price).replace(/[ ,]/g,'')}`.padEnd(26)+'# '+note); }
-  L.push('','# ---- Your holdings (from TradeSkillMaster) ----','# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).','holdings = '+c.holdings,'',
+  L.push('','# ---- Your holdings (from TradeSkillMaster) ----','# Alerts when the cheapest listing reaches your break-even, and again at +20% profit (after the 5% cut).','holdings = '+c.holdings,
+    '# Per item (set with the buttons on the Trades tab):  hold <item ID> be  = get out: SELL alert at break-even;  hold <item ID> 20 = only alert at +20%');
+  const hm = a.holdModes || (()=>{ const m=new Map(); for(const l of (a.holdLines||[])){ const x=l.match(/^hold\s+(\d+)\s+(be|20)\b/i); if(x) m.set(+x[1],x[2].toLowerCase()); } return m; })();
+  for(const [id,m] of hm) L.push(`hold ${id} ${m}`.padEnd(26)+'# '+nameOf(id).replace(/[\r\n#]/g,' '));
+  L.push('',
     '# ---- Big deals on any item ----','# Items already sliding for several days are skipped (they tend to keep falling).',
     'deals = '+c.deals,'deal_discount = '+c.deal_discount+'            # % under the 14-day typical price','deal_min_sold_per_day = '+c.deal_min_sold_per_day,
     'deal_min_sale_rate = '+c.deal_min_sale_rate+'       # % of auctions that sell','deal_min_price = '+c.deal_min_price+'          # ignore items cheaper than this per unit');
