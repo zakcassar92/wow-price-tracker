@@ -474,7 +474,7 @@ const AH_BOUGHT = new Set(TRADES.filter(t=>t.kind==='Buys').map(t=>t.id));
     if(!pos.has(t.id)) pos.set(t.id,{q:0,c:0}); const P=pos.get(t.id);
     if(t.kind==='Buys'){ P.q+=t.qty; P.c+=t.qty*t.price; continue; }
     const m=Math.min(t.qty,P.q); t.matched=m;
-    if(m>0){ const avg=P.c/P.q; t.costEach=avg; t.profit=(t.price*0.95-avg)*m; t.profitEach=t.profit/m; P.q-=m; P.c-=avg*m; if(P.q<=0){P.q=0;P.c=0;} } } }
+    if(m>0){ const avg=P.c/P.q; t.costEach=avg; t.profit=(t.price-avg)*m; t.profitEach=t.profit/m; P.q-=m; P.c-=avg*m; if(P.q<=0){P.q=0;P.c=0;} } } }
 // Auctionator snapshots (your own scans)
 const SNAPS=new Map();
 for(const [fname,txt] of Object.entries(T.snapshots||{})){
@@ -806,7 +806,7 @@ function holdings(id){
     if(tr.kind==='Buys'){ q+=tr.qty; c+=tr.qty*tr.price; boughtQty+=tr.qty; boughtCost+=tr.qty*tr.price; }
     else if(tr.kind==='Sales'){ soldQty+=tr.qty; soldGross+=tr.qty*tr.price;
       const m=Math.min(tr.qty,q);
-      if(m>0){ const avg=c/q; realized+=m*(tr.price*0.95-avg); q-=m; c-=avg*m; if(q<=0){q=0;c=0;} }
+      if(m>0){ const avg=c/q; realized+=m*(tr.price-avg); q-=m; c-=avg*m; if(q<=0){q=0;c=0;} }
       if(tr.qty>m) unmatched+=tr.qty-m; } }
   return {boughtQty, avgBuy: boughtQty? boughtCost/boughtQty : null, soldQty, avgSell: soldQty? soldGross/soldQty:null, realized, unmatched, holdQ:q, holdAvg: q? c/q : null};
 }
@@ -952,7 +952,7 @@ const TRADE_COLS=[
   {k:'hold', l:'Holding', n:1, t:'Bought on the AH and not sold yet. Cost = your average cost per item', cell:(id,x)=>x.holdQ?num(x.holdQ):'–'},
   {k:'avgbuy', l:'Avg buy', n:1, cell:(id,x)=>money(x.avgBuy)},
   {k:'sold', l:'Sold', n:1, cell:(id,x)=>num(x.soldQty)+(x.unmatched?` <span style="color:var(--faint)" title="${x.unmatched} sold with no recorded buy">(${x.unmatched}*)</span>`:'')},
-  {k:'avgsale', l:'Avg sale', n:1, cell:(id,x)=>money(x.avgSell)},
+  {k:'avgsale', l:'Avg sale', n:1, t:'What you got per item, after the 5% AH cut', cell:(id,x)=>money(x.avgSell)},
   {k:'each', l:'Profit/ea', n:1, t:'Average profit per item sold, after the 5% AH cut', cell:(id,x)=>x.soldQty-x.unmatched>0?money(x.realized/(x.soldQty-x.unmatched)):'–'},
   {k:'profit', l:'Profit', n:1, t:'All-time profit on this item, after the 5% AH cut', cell:(id,x)=>x.soldQty-x.unmatched>0?money(x.realized):'–', total:1},
   {k:'be', l:'Break-even', n:1, cell:(id,x)=>x.holdQ?money(x.holdAvg/0.95):'–'},
@@ -1175,7 +1175,7 @@ function renderPerformance(){
   const sales=TRADES.filter(t=>t.kind==='Sales'), matched=sales.filter(t=>t.matched>0);
   const now=Date.now()/1000, d0=new Date(); d0.setHours(0,0,0,0); const today0=d0.getTime()/1000;
   const sum=a=>a.reduce((x,t)=>x+(t.profit||0),0);
-  const costOf=t=>t.price*0.95*t.matched-t.profit;    // what the matched items cost you
+  const costOf=t=>t.price*t.matched-t.profit;    // what the matched items cost you
   const realised=sum(matched), today=sum(matched.filter(t=>t.time>=today0)), week=sum(matched.filter(t=>t.time>=now-7*DAY));
   const soldCost=matched.reduce((x,t)=>x+costOf(t),0);
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))];

@@ -430,13 +430,25 @@ class Collector {
   mergeSaleLog(out, text, realm) {
     const start = Number((text.match(/\["saleLogStart"\]\s*=\s*(\d+)/) || [])[1]);
     if (!start) return;
+    // TSM's own AH sales, to fill in lines that addon 1.2.0 logged without a correct price
+    const tsmSales = [];
+    for (const p of out.tsmParts) if (p.kind === 'Sales' && !p.key.includes('@ahinfo@')) {
+      const rows = Collector.luaUnescape(p.lua).split('\n'); const hx = {}; rows[0].split(',').forEach((h, i) => hx[h.trim()] = i);
+      for (const r of rows.slice(1)) { const f = r.split(','); const m = (f[hx.itemString] || '').match(/^i:(\d+)/); if (m) tsmSales.push({ id: m[1], qty: Number(f[hx.quantity]), price: Number(f[hx.price]), t: Number(f[hx.time]) }); }
+    }
     const lines = []; let cutoff = start;
     const blk = text.match(/\["saleLog"\]\s*=\s*\{([^{}]*)\}/);
-    if (blk) for (const m of blk[1].matchAll(/"(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),([^",]*),([^",]*),?([^"]*)"/g)) {
-      const [, t, id, qty, unit, , , buyer, who] = m;
+    if (blk) for (const m of blk[1].matchAll(/"(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),([^",]*),([^",]*),?([^",]*),?(v2)?"/g)) {
+      let [, t, id, qty, unit, , , buyer, who] = m;
       if (id === '0') { this.log('sale log: no item ID for ' + m[9]); continue; }
+      if (!m[10]) {   // logged by addon 1.2.0: price unreliable, take TSM's record of the same sale
+        const hit = tsmSales.find(x => x.id === id && x.qty === Number(qty) && Math.abs(x.t - Number(t)) < 300);
+        if (!hit) { this.log('sale log: no price for ' + qty + ' x ' + m[9] + ' (logged by addon 1.2.0)'); continue; }
+        unit = hit.price;
+      }
       cutoff = Math.min(cutoff, Number(t));
-      lines.push([`i:${id}`, qty, qty, unit, buyer || 'AH', who.replace(/-.*/, ''), t, 'Auction'].join(','));
+      // price = what you got per item after the AH cut, the same way TSM records sales
+      lines.push([`i:${id}`, qty, qty, unit, buyer || 'Multiple Buyers', who.replace(/-.*/, ''), t, 'Auction'].join(','));
     }
     for (const p of out.tsmParts) {
       if (p.kind !== 'Sales' || p.key.includes('@ahinfo@')) continue;
