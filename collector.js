@@ -405,7 +405,7 @@ class Collector {
   // AHItemInfoDB.buyLogStart = t, AHItemInfoDB.buyLog = { "time,itemID,qty,unit,paid,kind,character,quoted", ... }
   mergeBuyLog(out, text) {
     const start = Number((text.match(/\["buyLogStart"\]\s*=\s*(\d+)/) || [])[1]);
-    if (!start) return;
+    if (!start) return this.mergeSaleLog(out, text, 'PvP');
     const lines = [];
     const blk = text.match(/\["buyLog"\]\s*=\s*\{([^{}]*)\}/);
     if (blk) for (const m of blk[1].matchAll(/"(\d+),(\d+),(\d+),(\d+),(\d+),(\w+),([^",]*)(?:,[^"]*)?"/g)) {
@@ -421,6 +421,31 @@ class Collector {
     const realm = ((out.tsmParts.find(p => p.kind === 'Buys') || {}).key || '').match(/^r@([^@]*)@/);
     out.tsmParts.push({ key: `r@${realm ? realm[1] : 'PvP'}@ahinfo@csvBuys`, kind: 'Buys', lua: ['itemString,stackSize,quantity,price,otherPlayer,player,time,source', ...lines].join('\\n') });
     out.buyLogStart = start;
+    this.mergeSaleLog(out, text, realm ? realm[1] : 'PvP');
+  }
+
+  // AHItemInfoDB.saleLogStart = t, AHItemInfoDB.saleLog = { "saleTime,itemID,qty,unitPrice,salePrice,received,buyer,character,itemName", ... }
+  // Sales are logged when their gold is taken from the mailbox. TSM's AH sales from the log's start (or its earliest sale, if older)
+  // are dropped so nothing is counted twice.
+  mergeSaleLog(out, text, realm) {
+    const start = Number((text.match(/\["saleLogStart"\]\s*=\s*(\d+)/) || [])[1]);
+    if (!start) return;
+    const lines = []; let cutoff = start;
+    const blk = text.match(/\["saleLog"\]\s*=\s*\{([^{}]*)\}/);
+    if (blk) for (const m of blk[1].matchAll(/"(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),([^",]*),([^",]*),?([^"]*)"/g)) {
+      const [, t, id, qty, unit, , , buyer, who] = m;
+      if (id === '0') { this.log('sale log: no item ID for ' + m[9]); continue; }
+      cutoff = Math.min(cutoff, Number(t));
+      lines.push([`i:${id}`, qty, qty, unit, buyer || 'AH', who.replace(/-.*/, ''), t, 'Auction'].join(','));
+    }
+    for (const p of out.tsmParts) {
+      if (p.kind !== 'Sales' || p.key.includes('@ahinfo@')) continue;
+      const rows = p.lua.split('\\n'); const head = rows[0].split(','); const ti = head.indexOf('time'), si = head.indexOf('source');
+      p.lua = [rows[0], ...rows.slice(1).filter(r => { const f = r.split(','); const src = si >= 0 ? (f[si] || '').trim() : 'Auction';
+        return !(Number(f[ti]) >= cutoff && (src === 'Auction' || src === '')); })].join('\\n');
+    }
+    out.tsmParts.push({ key: `r@${realm}@ahinfo@csvSales`, kind: 'Sales', lua: ['itemString,stackSize,quantity,price,otherPlayer,player,time,source', ...lines].join('\\n') });
+    out.saleLogStart = start;
   }
 
   static luaUnescape(s) {
