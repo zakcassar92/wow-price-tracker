@@ -154,7 +154,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12.5px
   </section>
 
   <section class="tab" id="tab-performance">
-    <h2>Performance<span class="info" title="More info"><b>i</b><span class="tip">Your profit and loss from your TradeSkillMaster log.<br><br><b>Realised</b> = profit on items you've sold, after the 5% AH cut, matching each sale to your earliest unsold buys of that item.<br><b>Unrealised</b> = what your unsold items would make or lose if sold at today's cheapest listing (after the cut).<br><br>Sales with no recorded buy (before TSM accounting, or your own loot) aren't counted. AH deposit fees aren't included. Sales appear after you open the mail and WoW saves (/reload, logout or exit).</span></span></h2>
+    <h2>Performance<span class="info" title="More info"><b>i</b><span class="tip">Your profit and loss from your TradeSkillMaster log.<br><br><b>Realised</b> = profit on items you've sold, after the 5% AH cut, using your average cost per item for that item.<br><b>Unrealised</b> = what your unsold items would make or lose if sold at today's cheapest listing (after the cut).<br><br>Sales with no recorded buy (before TSM accounting, or your own loot) aren't counted. AH deposit fees aren't included. Sales appear after you open the mail and WoW saves (/reload, logout or exit).</span></span></h2>
     <div class="note" id="perfNote"></div>
     <div class="cards" id="perfCards"></div>
     <div class="panel"><div class="note" style="margin-top:0">Realised profit over time</div><div class="chart" id="perfChart"></div></div>
@@ -465,14 +465,14 @@ const isAH = t => !t.source || t.source==='Auction';
 const TRADES = ALL_TRADES.filter(t => (t.kind==='Buys') ? (isAH(t) && t.price>0) : (t.kind==='Sales') ? isAH(t) : true);
 // items you actually bought on the auction house: the Trades tab focuses on these
 const AH_BOUGHT = new Set(TRADES.filter(t=>t.kind==='Buys').map(t=>t.id));
-// profit on each sale: matched against the earliest unsold buys of that item (FIFO), after the 5% AH cut
-{ const lots=new Map();
+// profit on each sale: cost = your average cost per item for that item (weighted by quantity) at the time of the sale, after the 5% AH cut.
+// Buys raise or lower the average; sales don't change it.
+{ const pos=new Map();
   for(const t of TRADES){ if(t.kind!=='Buys'&&t.kind!=='Sales') continue;
-    if(!lots.has(t.id)) lots.set(t.id,[]); const L=lots.get(t.id);
-    if(t.kind==='Buys'){ L.push([t.qty,t.price]); continue; }
-    let q=t.qty, cost=0, m=0;
-    while(q>0&&L.length){ const take=Math.min(q,L[0][0]); cost+=take*L[0][1]; m+=take; L[0][0]-=take; q-=take; if(L[0][0]<=0) L.shift(); }
-    t.matched=m; if(m>0){ t.profit=t.price*0.95*m-cost; t.profitEach=t.profit/m; } } }
+    if(!pos.has(t.id)) pos.set(t.id,{q:0,c:0}); const P=pos.get(t.id);
+    if(t.kind==='Buys'){ P.q+=t.qty; P.c+=t.qty*t.price; continue; }
+    const m=Math.min(t.qty,P.q); t.matched=m;
+    if(m>0){ const avg=P.c/P.q; t.costEach=avg; t.profit=(t.price*0.95-avg)*m; t.profitEach=t.profit/m; P.q-=m; P.c-=avg*m; if(P.q<=0){P.q=0;P.c=0;} } } }
 // Auctionator snapshots (your own scans)
 const SNAPS=new Map();
 for(const [fname,txt] of Object.entries(T.snapshots||{})){
@@ -751,15 +751,15 @@ function drawChart(el, o){
 
 // ---------- item page ----------
 function holdings(id){
-  // FIFO match of TSM buys and sales for one item
-  const lots=[]; let realized=0, soldQty=0, soldGross=0, boughtQty=0, boughtCost=0, unmatched=0;
+  // average cost per item for one item: buys move the average, sales take items out at the average
+  let q=0, c=0, realized=0, soldQty=0, soldGross=0, boughtQty=0, boughtCost=0, unmatched=0;
   for(const tr of TRADES){ if(tr.id!==id) continue;
-    if(tr.kind==='Buys'){ lots.push({q:tr.qty, p:tr.price}); boughtQty+=tr.qty; boughtCost+=tr.qty*tr.price; }
-    else if(tr.kind==='Sales'){ let q=tr.qty; soldQty+=q; soldGross+=q*tr.price;
-      while(q>0 && lots.length){ const l=lots[0]; const take=Math.min(q,l.q); realized += take*(tr.price*0.95 - l.p); l.q-=take; q-=take; if(l.q===0) lots.shift(); }
-      if(q>0) unmatched+=q; } }
-  const holdQ=lots.reduce((a,l)=>a+l.q,0), holdC=lots.reduce((a,l)=>a+l.q*l.p,0);
-  return {boughtQty, avgBuy: boughtQty? boughtCost/boughtQty : null, soldQty, avgSell: soldQty? soldGross/soldQty:null, realized, unmatched, holdQ, holdAvg: holdQ? holdC/holdQ : null};
+    if(tr.kind==='Buys'){ q+=tr.qty; c+=tr.qty*tr.price; boughtQty+=tr.qty; boughtCost+=tr.qty*tr.price; }
+    else if(tr.kind==='Sales'){ soldQty+=tr.qty; soldGross+=tr.qty*tr.price;
+      const m=Math.min(tr.qty,q);
+      if(m>0){ const avg=c/q; realized+=m*(tr.price*0.95-avg); q-=m; c-=avg*m; if(q<=0){q=0;c=0;} }
+      if(tr.qty>m) unmatched+=tr.qty-m; } }
+  return {boughtQty, avgBuy: boughtQty? boughtCost/boughtQty : null, soldQty, avgSell: soldQty? soldGross/soldQty:null, realized, unmatched, holdQ:q, holdAvg: q? c/q : null};
 }
 function renderItem(){
   fillItemList();
@@ -893,13 +893,13 @@ function renderTrades(){
   if(!T.settings.sv) note.push('Your WoW SavedVariables folder was not found, so no trades are shown. Set it in settings.ini (see Help).');
   else if(!TRADES.length) note.push('No TSM accounting records found yet.');
   try{ if(!renderTrades.init){ renderTrades.init=1; $('#tradesAll').checked=localStorage.getItem('wpt-trades-all')==='1'; } }catch(e){}
-  const info=['Shows only items you bought on the auction house, with their buys and sales. Tick <b>Show all trades</b> to see everything TSM recorded (own loot, vendor trades).','From TradeSkillMaster: sales and expiries appear only after you open the mail, and WoW saves them on /reload, logout or exit.','Profit is after the 5% AH cut, matching each sale to your earliest unsold buys of that item. Sales with no recorded buy (e.g. before TSM was enabled, or your own loot) show no profit.'];
+  const info=['Shows only items you bought on the auction house, with their buys and sales. Tick <b>Show all trades</b> to see everything TSM recorded (own loot, vendor trades).','From TradeSkillMaster: sales and expiries appear only after you open the mail, and WoW saves them on /reload, logout or exit.','Profit is after the 5% AH cut, using your average cost per item for that item. Sales with no recorded buy (e.g. before TSM was enabled, or your own loot) show no profit.'];
   if(tsmRealms.size>1) info.push('Includes TSM data for: '+[...tsmRealms].map(esc).join(', ')+'.');
   $('#tradesInfo').innerHTML=info.join('<br><br>');
   $('#tradesNote').innerHTML=note.join(' '); $('#tradesNote').style.display=note.length?'':'none';
   const showAll=$('#tradesAll').checked; $('#tradesAll').onchange=()=>{ try{ localStorage.setItem('wpt-trades-all', $('#tradesAll').checked?'1':''); }catch(e){} renderTrades(); };
   const ids=[...new Set(TRADES.filter(t=>t.kind==='Buys'||t.kind==='Sales').map(t=>t.id))].filter(id=>showAll || AH_BOUGHT.has(id));
-  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num" title="Bought on the AH and not sold yet (first in, first out)">Holding</th><th class="num" title="What TSM saw in your bags, bank, mail and auctions on all characters. More than Holding = own loot or crafted; less = sold but not in TSM yet (collect the mail, then /reload)">You have</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
+  let h='<thead><tr><th>Item</th><th class="num">Bought</th><th class="num">Avg buy</th><th class="num">Sold</th><th class="num">Avg sale</th><th class="num" title="Average profit per item sold, after the 5% AH cut">Profit/ea</th><th class="num" title="All-time profit on this item, after the 5% AH cut">Profit</th><th class="num" title="Bought on the AH and not sold yet. Cost = your average cost per item">Holding</th><th class="num" title="What TSM saw in your bags, bank, mail and auctions on all characters. More than Holding = own loot or crafted; less = sold but not in TSM yet (collect the mail, then /reload)">You have</th><th class="num">Break-even</th><th class="num">+20% price</th><th class="num">Now</th><th></th></tr></thead><tbody>';
   let total=0, anyMatched=false;
   const rows=ids.map(id=>({id,h:holdings(id)})).sort((a,b)=>b.h.holdQ-a.h.holdQ || b.h.realized-a.h.realized);
   for(const {id,h:x} of rows){

@@ -423,18 +423,16 @@ class Collector {
       }
     }
     recs.sort((a, b) => a.time - b.time);
-    const lots = new Map();
+    // average cost per item: buys move the average, sales take items out at the average
+    const pos = new Map();
     for (const r of recs) {
-      if (!lots.has(r.id)) lots.set(r.id, []);
-      const L = lots.get(r.id);
-      if (r.kind === 'Buys') L.push([r.qty, r.price]);
-      else { let qn = r.qty; while (qn > 0 && L.length) { const take = Math.min(qn, L[0][0]); L[0][0] -= take; qn -= take; if (L[0][0] <= 0) L.shift(); } }
+      if (!pos.has(r.id)) pos.set(r.id, { q: 0, c: 0 });
+      const P = pos.get(r.id);
+      if (r.kind === 'Buys') { P.q += r.qty; P.c += r.qty * r.price; }
+      else { const m = Math.min(r.qty, P.q); if (m > 0) { const avg = P.c / P.q; P.q -= m; P.c -= avg * m; if (P.q <= 0) { P.q = 0; P.c = 0; } } }
     }
     const out = [];
-    for (const [id, L] of lots) {
-      const hq = L.reduce((a, l) => a + l[0], 0), hc = L.reduce((a, l) => a + l[0] * l[1], 0);
-      if (hq > 0) out.push({ id, qty: hq, avg: hc / hq });
-    }
+    for (const [id, P] of pos) if (P.q > 0) out.push({ id, qty: P.q, avg: P.c / P.q });
     return out;
   }
 
