@@ -1,12 +1,12 @@
 {
-  "version": "2.5.1",
+  "version": "2.5.2",
   "runtime": "33.4.11",
   "ref": "main",
-  "published": "2026-12-15T03:26:45.498Z",
+  "published": "2026-12-15T03:48:14.289Z",
   "files": [
     {
       "path": "main.js",
-      "sha256": "ce80285166b27319a387feaf4319e47c951532aa9f1629b1968f5c94ee9222a1"
+      "sha256": "6bb6cbcc705baadf58dcac73b6caec62ac98999048fa218e184cec0e0eab3dad"
     },
     {
       "path": "preload.js",
@@ -26,11 +26,11 @@
     },
     {
       "path": "package.json",
-      "sha256": "78036933982a03d0439eb0250afd3fed69ea7a6926348d18985c03d0768c53f8"
+      "sha256": "0f0b536d083cab12ea70239e9377b3fac37b940d8cb18bc3a691c415002e93d7"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "101454aa61130b60d81b1d0fb7808ecdd411706929f970039bbfec24f46b1acf"
+      "sha256": "4a02e4fdd36987a02cdd71c6c580ef089b323be66d09865aef2f7691d33ea934"
     },
     {
       "path": "assets/icon.png",
